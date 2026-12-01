@@ -184,6 +184,11 @@ powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1
 2. 發布前再掃一次網頁，有手機號碼或身分證字號就停止
 3. 把 `output/` 推上去，沒有變動就不推
 
+設定好網址之後：
+- 網頁版會自動隱藏「連到自己」的連結
+- PDF 會保留這個連結，並標成「個人網站」；履歷裡沒寫也會自動補上，方便拿到 PDF 的人點過去
+- 有自訂網域的話，填在 `appsettings.json` 的 `Site.PublicUrl`
+
 `scripts/admin.ps1` 則是一鍵開啟後台（含手機 QR code）。兩個腳本都可以建成桌面捷徑，雙擊就能使用。
 
 **不要部署 `data/` 和 `input/`**，裡面有你的手機與原始履歷。本 repo 的 `.gitignore` 已排除這兩個資料夾和 `output/`。

@@ -180,7 +180,9 @@ public static class AdminServer
             if (variant == "apply" && body.Private is { HasAny: true } pc)
                 extra["PRIVATE_JSON"] = JsonSerializer.Serialize(pc, ResumeJson.CompactOptions).Replace("<", "\\u003c");
 
-            var html = new SiteGenerator().Render(body.Profile, templatePath, PhotoDataUri(inputDir), extra);
+            var site = SiteLink.Resolve(settings, store);
+            var shown = variant == "web" ? SiteLink.ForWeb(body.Profile, site) : SiteLink.ForPdf(body.Profile, site, settings.Site.SelfLinkLabel);
+            var html = new SiteGenerator().Render(shown, templatePath, PhotoDataUri(inputDir), extra);
             return Results.Content(HtmlInject.AfterHead(html, PreviewShim), "text/html; charset=utf-8");
         });
 

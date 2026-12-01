@@ -15,6 +15,7 @@ public sealed class AppSettings
     public PdfSettings Pdf { get; set; } = new();
     public AdminSettings Admin { get; set; } = new();
     public WorkSettings Work { get; set; } = new();
+    public SiteSettings Site { get; set; } = new();
 
     public static AppSettings Load(string root)
     {
@@ -47,6 +48,7 @@ public sealed class AppSettings
         settings.Pdf ??= new PdfSettings();
         settings.Admin ??= new AdminSettings();
         settings.Work ??= new WorkSettings();
+        settings.Site ??= new SiteSettings();
         settings.ApplyEnvironment();
         return settings;
     }
@@ -209,4 +211,12 @@ public sealed class WorkSettings
     public bool GroupByFolder { get; set; } = true;
     /// <summary>最後一筆 commit 在幾天內，期間就寫「仍在進行」</summary>
     public int OngoingDays { get; set; } = 14;
+}
+
+/// <summary>自己的網站：網頁版隱藏連到自己的連結，PDF 保留並標成 SelfLinkLabel（沒寫就自動補上）。</summary>
+public sealed class SiteSettings
+{
+    /// <summary>網站網址，例如自訂網域 https://example.dev/。留空則從「發布履歷網站」記住的 GitHub Pages repo 推算</summary>
+    public string PublicUrl { get; set; } = "";
+    public string SelfLinkLabel { get; set; } = "個人網站";
 }

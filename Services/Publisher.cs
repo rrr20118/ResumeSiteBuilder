@@ -33,6 +33,9 @@ public sealed class Publisher(AppSettings settings, string root)
         string inputDir, string outputDir, ProfileStore store, PrivacyMode mode, CancellationToken ct, bool makePdf = true)
     {
         var result = new PublishResult();
+        var site = SiteLink.Resolve(settings, store);
+        var pdfProfile = SiteLink.ForPdf(profile, site, settings.Site.SelfLinkLabel);
+        var webProfile = SiteLink.ForWeb(profile, site);
         Directory.CreateDirectory(outputDir);
 
         // 大頭照
@@ -60,7 +63,7 @@ public sealed class Publisher(AppSettings settings, string root)
                 var printTemplate = AppPaths.Resolve(root, settings.Pdf.Template);
                 var exporter = new PdfExporter(browser);
 
-                var publicHtml = _generator.Render(profile, printTemplate, photoName);
+                var publicHtml = _generator.Render(pdfProfile, printTemplate, photoName);
                 publicHtml = Guard(publicHtml, "公開版 PDF", mode, allowedPhone: null, result);
                 var publicPath = Path.Combine(outputDir, settings.Pdf.PublicFileName);
                 await exporter.ExportAsync(publicHtml, publicPath, outputDir, ct);
@@ -70,7 +73,7 @@ public sealed class Publisher(AppSettings settings, string root)
                 if (contact.HasAny)
                 {
                     var privateJson = JsonSerializer.Serialize(contact, ResumeJson.CompactOptions).Replace("<", "\\u003c");
-                    var applyHtml = _generator.Render(profile, printTemplate, photoName, new() { ["PRIVATE_JSON"] = privateJson });
+                    var applyHtml = _generator.Render(pdfProfile, printTemplate, photoName, new() { ["PRIVATE_JSON"] = privateJson });
                     applyHtml = Guard(applyHtml, "投遞版 PDF", mode, contact.Phone, result);
                     var applyPath = Path.Combine(store.DataDir, settings.Pdf.ApplyFileName);
                     await exporter.ExportAsync(applyHtml, applyPath, outputDir, ct);
@@ -81,7 +84,7 @@ public sealed class Publisher(AppSettings settings, string root)
         }
 
         // 網頁
-        var html = _generator.Render(profile, templatePath, photoName, new() { ["PDF_URL"] = pdfUrl });
+        var html = _generator.Render(webProfile, templatePath, photoName, new() { ["PDF_URL"] = pdfUrl });
         html = Guard(html, "index.html", mode, allowedPhone: null, result);
         result.IndexPath = Path.Combine(outputDir, "index.html");
         await File.WriteAllTextAsync(result.IndexPath, html, new UTF8Encoding(false), ct);
