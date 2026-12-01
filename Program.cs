@@ -318,6 +318,8 @@ try
     try
     {
         published = await new Publisher(settings, root).PublishAsync(profile, contact, templatePath, inputDir, outputDir, store, privacyMode, cts.Token);
+        // 明確指定的版型記下來，後台與下次執行都沿用（新電腦沒有 data/site.json 時特別需要）
+        if (cli.Theme is not null) store.SaveTemplateName(cli.Theme.Trim().ToLowerInvariant());
     }
     catch (PrivacyBlockedException ex)
     {
