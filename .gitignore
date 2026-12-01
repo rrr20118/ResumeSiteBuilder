@@ -1,0 +1,20 @@
+bin/
+obj/
+.vs/
+*.user
+
+# 產出物（網頁、公開版 PDF、照片），由程式重新產生
+output/
+
+# 私人資料：結構化履歷、投遞用手機、備份、投遞版 PDF、後台通行碼
+data/
+
+# 你的履歷與參考範本（含個資），只放在本機
+input/*
+!input/.gitkeep
+!input/style/
+input/style/*
+!input/style/.gitkeep
+
+# AI 重新設計版型時自動備份的舊版
+Templates/*.prev.html

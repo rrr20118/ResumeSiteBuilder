@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="scroll-smooth">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{PAGE_TITLE}}</title>
+  <meta name="description" content="{{META_DESCRIPTION}}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: 'var(--bg)',
+            surface: 'var(--surface)',
+            ink: 'var(--ink)',
+            muted: 'var(--muted)',
+            line: 'var(--line)',
+            accent: 'var(--accent)',
+            'accent-soft': 'var(--accent-soft)',
+            teal: 'var(--teal)',
+            'teal-soft': 'var(--teal-soft)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #faf8f5;
+      --surface: #ffffff;
+      --ink: #1f2328;
+      --muted: #5d6570;
+      --line: #e7e2db;
+      --accent: #d9713c;
+      --accent-soft: #fbe9dd;
+      --teal: #1f9aa6;
+      --teal-soft: #e0f3f4;
+      --radius: 14px;
+      --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(31,35,40,.06);
+    }
+    html.dark {
+      --bg: #14161a;
+      --surface: #1c1f24;
+      --ink: #e8e6e3;
+      --muted: #a2a8b0;
+      --line: #2c3038;
+      --accent: #ef8a55;
+      --accent-soft: #3a2519;
+      --teal: #4cc2cc;
+      --teal-soft: #16343a;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      line-height: 1.7;
+      font-size: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .hero-bg {
+      background:
+        radial-gradient(circle at 85% 10%, var(--accent-soft) 0 220px, transparent 221px),
+        radial-gradient(circle at 10% 90%, var(--teal-soft) 0 160px, transparent 161px);
+    }
+    .timeline-line::before {
+      content: "";
+      position: absolute;
+      left: 7px;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      background: var(--line);
+    }
+    .timeline-node::before {
+      content: "";
+      position: absolute;
+      left: -28px;
+      top: 24px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 3px solid var(--accent);
+    }
+  </style>
+  <script>
+    (function() {
+      const saved = localStorage.getItem('theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    })();
+  </script>
+</head>
+<body data-photo="{{PHOTO_URL}}" data-pdf="{{PDF_URL}}" data-generated="{{GENERATED_AT}}" class="min-h-screen transition-colors duration-200">
+  <script id="profile-data" type="application/json">{{PROFILE_JSON}}</script>
+
+  <!-- Navigation -->
+  <nav class="sticky top-0 z-30 backdrop-blur-md border-b border-line bg-bg/85 transition-colors">
+    <div class="max-w-[1040px] mx-auto px-6 h-15 flex items-center justify-between py-3">
+      <span id="nav-brand" class="font-bold text-lg text-ink tracking-tight"></span>
+      <div class="flex items-center gap-6">
+        <ul id="nav-menu" class="hidden md:flex items-center gap-6 text-sm font-medium text-muted">
+          <li><a href="#skills" class="hover:text-ink transition-colors">專長</a></li>
+          <li><a href="#projects" class="hover:text-ink transition-colors">專案成就</a></li>
+          <li><a href="#experience" class="hover:text-ink transition-colors">工作經驗</a></li>
+          <li><a href="#about" class="hover:text-ink transition-colors">簡介與學歷</a></li>
+        </ul>
+        <button id="theme-toggle" type="button" aria-label="切換深色/淺色模式" class="p-2 rounded-lg border border-line bg-surface text-ink hover:opacity-80 transition-all flex items-center justify-center">
+          <svg id="sun-icon" class="w-5 h-5 hidden dark:block text-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          <svg id="moon-icon" class="w-5 h-5 block dark:hidden text-teal" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section -->
+  <header class="relative hero-bg py-12 md:py-16 border-b border-line">
+    <div class="max-w-[1040px] mx-auto px-6">
+      <div class="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-8 items-center">
+        <div id="avatar-container" class="flex justify-center md:justify-start"></div>
+        <div>
+          <h1 id="hero-name" class="text-3xl md:text-5xl font-bold text-ink tracking-tight mb-2"></h1>
+          <div id="hero-title" class="text-lg md:text-xl font-semibold text-accent mb-3"></div>
+          <div id="hero-meta" class="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted mb-4"></div>
+          <p id="hero-summary" class="text-ink max-w-2xl mb-6 leading-relaxed"></p>
+          <div id="hero-actions" class="flex flex-wrap gap-3"></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1040px] mx-auto px-6 py-8">
+    <!-- Skills Section -->
+    <section id="skills" class="py-10 border-b border-line hidden">
+      <h2 class="text-2xl font-bold text-ink mb-1">專業技能</h2>
+      <p class="text-sm text-muted mb-6">核心技術領域與工具套件</p>
+      <div id="skills-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- Projects Section -->
+    <section id="projects" class="py-10 border-b border-line hidden">
+      <div class="flex flex-col md:flex-row md:items-end justify-between mb-6 gap-4">
+        <div>
+          <h2 class="text-2xl font-bold text-ink mb-1">專案成就</h2>
+          <p class="text-sm text-muted">主要開發專案與經驗累積</p>
+        </div>
+        <div id="project-count" class="text-xs font-medium px-3 py-1.5 rounded-md bg-surface border border-line text-muted self-start md:self-auto"></div>
+      </div>
+      
+      <!-- Tech Filter -->
+      <div id="filter-wrapper" class="mb-6 p-4 card hidden">
+        <div class="text-xs font-semibold text-muted uppercase tracking-wider mb-2.5">技術標籤篩選（可多選）</div>
+        <div id="filter-tags" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <div id="projects-list" class="space-y-4"></div>
+    </section>
+
+    <!-- Experience Section -->
+    <section id="experience" class="py-10 border-b border-line hidden">
+      <h2 class="text-2xl font-bold text-ink mb-1">工作經驗</h2>
+      <p id="experience-sub" class="text-sm text-muted mb-6"></p>
+      <div id="experience-timeline" class="relative pl-7 timeline-line space-y-6"></div>
+    </section>
+
+    <!-- Education & Details Section -->
+    <section id="about" class="py-10 hidden">
+      <h2 class="text-2xl font-bold text-ink mb-1">簡介與相關資訊</h2>
+      <p class="text-sm text-muted mb-6">學歷背景、語言能力與其他連結</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div id="edu-card" class="card p-6 hidden">
+          <h3 class="text-lg font-bold text-ink mb-4 border-b border-line pb-2">學歷與培訓</h3>
+          <div id="edu-list" class="space-y-4"></div>
+        </div>
+        <div id="info-card" class="card p-6 hidden">
+          <h3 class="text-lg font-bold text-ink mb-4 border-b border-line pb-2">補充資訊</h3>
+          <div id="lang-wrapper" class="mb-4 hidden">
+            <h4 class="text-xs font-semibold text-muted uppercase mb-2">語言能力</h4>
+            <div id="lang-list" class="space-y-1"></div>
+          </div>
+          <div id="links-wrapper" class="hidden">
+            <h4 class="text-xs font-semibold text-muted uppercase mb-2">相關連結</h4>
+            <div id="links-list" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-line py-8 text-center text-sm text-muted">
+    <div id="footer-content" class="max-w-[1040px] mx-auto px-6"></div>
+  </footer>
+
+  <script>
+    (function() {
+      // DOM Helper safely creating elements without innerHTML
+      function h(tag, attrs = {}, ...children) {
+        const el = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (k === 'className') {
+            el.className = v;
+          } else if (k.startsWith('on') && typeof v === 'function') {
+            el.addEventListener(k.substring(2).toLowerCase(), v);
+          } else if (v !== null && v !== undefined && v !== false) {
+            el.setAttribute(k, v);
+          }
+        }
+        for (const child of children.flat(Infinity)) {
+          if (child === null || child === undefined || child === false) continue;
+          if (typeof child === 'string' || typeof child === 'number') {
+            el.appendChild(document.createTextNode(String(child)));
+          } else if (child instanceof Node) {
+            el.appendChild(child);
+          }
+        }
+        return el;
+      }
+
+      function safeUrl(url) {
+        if (!url || typeof url !== 'string') return null;
+        const trimmed = url.trim();
+        if (!trimmed) return null;
+        try {
+          const parsed = new URL(trimmed, window.location.href);
+          if (['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+            return parsed.href;
+          }
+        } catch(e) {
+          if (trimmed.startsWith('mailto:') || trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+            return trimmed;
+          }
+        }
+        return null;
+      }
+
+      // Theme toggle setup
+      const toggleBtn = document.getElementById('theme-toggle');
+      toggleBtn.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      });
+
+      // Parse JSON
+      let data = {};
+      try {
+        const raw = document.getElementById('profile-data').textContent;
+        data = JSON.parse(raw);
+      } catch(e) {
+        console.error('Failed to parse profile JSON', e);
+        return;
+      }
+
+      const basics = data.basics || {};
+      const photoUrl = safeUrl(document.body.getAttribute('data-photo'));
+      const pdfUrl = safeUrl(document.body.getAttribute('data-pdf'));
+      const generatedAt = document.body.getAttribute('data-generated');
+
+      // Brand & Hero
+      const name = basics.name || '';
+      document.getElementById('nav-brand').textContent = name;
+      document.getElementById('hero-name').textContent = name;
+      document.getElementById('hero-title').textContent = basics.title || '';
+
+      // Avatar
+      const avatarContainer = document.getElementById('avatar-container');
+      if (photoUrl) {
+        avatarContainer.appendChild(h('img', {
+          src: photoUrl,
+          alt: name,
+          className: 'w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-surface shadow-md'
+        }));
+      } else if (name) {
+        avatarContainer.appendChild(h('div', {
+          className: 'w-28 h-28 md:w-32 md:h-32 rounded-full bg-gradient-to-br from-accent to-amber-500 text-white flex items-center justify-center text-4xl font-bold shadow-md border-4 border-surface'
+        }, name.charAt(0)));
+      }
+
+      // Hero Meta
+      const heroMeta = document.getElementById('hero-meta');
+      if (basics.location) {
+        heroMeta.appendChild(h('span', { className: 'flex items-center gap-1' }, '📍 ', basics.location));
+      }
+      if (typeof basics.yearsOfExperience === 'number') {
+        heroMeta.appendChild(h('span', { className: 'flex items-center gap-1' }, '💼 ', `${basics.yearsOfExperience} 年工作經驗`));
+      }
+      if (basics.email) {
+        heroMeta.appendChild(h('span', { className: 'flex items-center gap-1' }, '✉️ ', basics.email));
+      }
+
+      // Hero Summary
+      const summaryText = basics.summary || basics.tagline || '';
+      document.getElementById('hero-summary').textContent = summaryText;
+
+      // Hero Actions
+      const heroActions = document.getElementById('hero-actions');
+      if (basics.email) {
+        const mailUrl = safeUrl(`mailto:${basics.email}`);
+        if (mailUrl) {
+          heroActions.appendChild(h('a', {
+            href: mailUrl,
+            className: 'inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-semibold text-sm bg-accent text-white hover:opacity-90 transition-all shadow-sm'
+          }, '✉ 寄信聯絡'));
+        }
+      }
+      if (pdfUrl) {
+        heroActions.appendChild(h('a', {
+          href: pdfUrl,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          className: 'inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-semibold text-sm bg-surface border border-line text-ink hover:bg-line/30 transition-all'
+        }, '📄 下載 PDF 履歷'));
+      }
+      if (Array.isArray(data.links)) {
+        data.links.forEach(link => {
+          const valid = safeUrl(link.url);
+          if (valid) {
+            heroActions.appendChild(h('a', {
+              href: valid,
+              target: '_blank',
+              rel: 'noopener noreferrer',
+              className: 'inline-flex items-center gap-2 px-4 py-2.5 rounded-full font-semibold text-sm bg-surface border border-line text-ink hover:bg-line/30 transition-all'
+            }, link.label || link.type || '連結'));
+          }
+        });
+      }
+
+      // Skill Categories
+      if (Array.isArray(data.skillCategories) && data.skillCategories.length > 0) {
+        const skillsSec = document.getElementById('skills');
+        skillsSec.classList.remove('hidden');
+        const skillsGrid = document.getElementById('skills-grid');
+        data.skillCategories.forEach(cat => {
+          if (!cat.category && (!cat.skills || cat.skills.length === 0)) return;
+          const tags = (cat.skills || []).map(sk => 
+            h('span', { className: 'text-xs font-semibold px-2.5 py-1 rounded-full bg-teal-soft text-teal' }, sk)
+          );
+          skillsGrid.appendChild(h('div', { className: 'card p-5' },
+            h('h3', { className: 'font-bold text-ink mb-3 flex items-center gap-2' },
+              h('span', { className: 'w-2 h-2 rounded-sm bg-teal inline-block' }),
+              cat.category || '技能'
+            ),
+            h('div', { className: 'flex flex-wrap gap-1.5' }, ...tags)
+          ));
+        });
+      }
+
+      // Projects & Filtering
+      let selectedTechs = new Set();
+      const projects = Array.isArray(data.projects) ? data.projects : [];
+      
+      if (projects.length > 0) {
+        const projectsSec = document.getElementById('projects');
+        projectsSec.classList.remove('hidden');
+
+        // Extract all tech stacks
+        const allTechs = new Set();
+        projects.forEach(p => {
+          if (Array.isArray(p.techStack)) {
+            p.techStack.forEach(t => t && allTechs.add(t));
+          }
+        });
+
+        const filterWrapper = document.getElementById('filter-wrapper');
+        const filterTagsContainer = document.getElementById('filter-tags');
+
+        if (allTechs.size > 0) {
+          filterWrapper.classList.remove('hidden');
+          
+          const updateFilterUI = () => {
+            filterTagsContainer.textContent = '';
+            
+            // "All" button
+            const isAllActive = selectedTechs.size === 0;
+            filterTagsContainer.appendChild(h('button', {
+              type: 'button',
+              className: `px-3 py-1 rounded-full text-xs font-semibold transition-all ${isAllActive ? 'bg-accent text-white' : 'bg-surface border border-line text-muted hover:text-ink'}`,
+              onClick: () => {
+                selectedTechs.clear();
+                renderProjects();
+                updateFilterUI();
+              }
+            }, '全部顯示'));
+
+            allTechs.forEach(tech => {
+              const isActive = selectedTechs.has(tech);
+              filterTagsContainer.appendChild(h('button', {
+                type: 'button',
+                className: `px-3 py-1 rounded-full text-xs font-semibold transition-all ${isActive ? 'bg-teal text-white' : 'bg-surface border border-line text-muted hover:text-ink'}`,
+                onClick: () => {
+                  if (selectedTechs.has(tech)) {
+                    selectedTechs.delete(tech);
+                  } else {
+                    selectedTechs.add(tech);
+                  }
+                  renderProjects();
+                  updateFilterUI();
+                }
+              }, tech));
+            });
+          };
+
+          updateFilterUI();
+        }
+
+        const renderProjects = () => {
+          const list = document.getElementById('projects-list');
+          list.textContent = '';
+
+          let visibleCount = 0;
+          projects.forEach(p => {
+            const pTechs = Array.isArray(p.techStack) ? p.techStack : [];
+            const matches = selectedTechs.size === 0 || Array.from(selectedTechs).some(t => pTechs.includes(t));
+
+            if (!matches) return;
+            visibleCount++;
+
+            const cardChildren = [];
+
+            // Header line
+            const headDiv = h('div', { className: 'flex flex-wrap items-baseline justify-between gap-2 mb-1' },
+              h('h3', { className: 'text-lg font-bold text-ink' }, 
+                p.name || '未命名專案',
+                p.role ? h('span', { className: 'ml-2 text-xs font-medium px-2 py-0.5 rounded bg-accent-soft text-accent' }, p.role) : null
+              ),
+              p.period ? h('span', { className: 'text-xs text-muted font-mono' }, p.period) : null
+            );
+            cardChildren.push(headDiv);
+
+            if (p.background) {
+              cardChildren.push(h('p', { className: 'text-sm text-muted mb-2' }, p.background));
+            }
+            if (p.architecture) {
+              cardChildren.push(h('div', { className: 'text-xs text-muted mb-3 bg-bg p-2.5 rounded-lg border border-line/60' },
+                h('strong', { className: 'text-ink' }, '架構說明：'), p.architecture
+              ));
+            }
+
+            if (Array.isArray(p.achievements) && p.achievements.length > 0) {
+              const bullets = p.achievements.map(ach => h('li', { className: 'text-sm text-ink/90' }, ach));
+              cardChildren.push(h('ul', { className: 'list-disc list-inside space-y-1 mb-3' }, ...bullets));
+            }
+
+            if (pTechs.length > 0) {
+              const techBadges = pTechs.map(t => h('span', { className: 'text-xs px-2 py-0.5 rounded-full bg-teal-soft text-teal font-medium' }, t));
+              cardChildren.push(h('div', { className: 'flex flex-wrap gap-1.5 mt-2' }, ...techBadges));
+            }
+
+            const pUrl = safeUrl(p.link);
+            if (pUrl) {
+              cardChildren.push(h('div', { className: 'mt-3 pt-2 border-t border-line/50' },
+                h('a', {
+                  href: pUrl,
+                  target: '_blank',
+                  rel: 'noopener noreferrer',
+                  className: 'inline-flex items-center gap-1 text-xs font-semibold text-teal hover:underline'
+                }, '查看專案連結 ↗')
+              ));
+            }
+
+            list.appendChild(h('article', { className: 'card p-5' }, ...cardChildren));
+          });
+
+          document.getElementById('project-count').textContent = `顯示 ${visibleCount} / ${projects.length} 個專案`;
+        };
+
+        renderProjects();
+      }
+
+      // Experience Section
+      if (Array.isArray(data.experience) && data.experience.length > 0) {
+        const expSec = document.getElementById('experience');
+        expSec.classList.remove('hidden');
+
+        if (typeof basics.yearsOfExperience === 'number') {
+          document.getElementById('experience-sub').textContent = `總資歷約 ${basics.yearsOfExperience} 年`;
+        }
+
+        const timeline = document.getElementById('experience-timeline');
+        data.experience.forEach(exp => {
+          const itemChildren = [];
+
+          const head = h('div', { className: 'flex flex-wrap justify-between items-start gap-2 mb-2' },
+            h('div', {},
+              h('h3', { className: 'text-lg font-bold text-ink' }, exp.title || ''),
+              h('div', { className: 'text-sm font-semibold text-accent' }, exp.company || ''),
+              exp.location ? h('div', { className: 'text-xs text-muted' }, exp.location) : null
+            ),
+            exp.period ? h('span', { className: 'text-xs font-mono text-muted px-2.5 py-1 rounded bg-bg border border-line' }, exp.period) : null
+          );
+          itemChildren.push(head);
+
+          if (exp.summary) {
+            itemChildren.push(h('p', { className: 'text-sm text-ink/90 mb-2' }, exp.summary));
+          }
+
+          if (Array.isArray(exp.highlights) && exp.highlights.length > 0) {
+            const hList = exp.highlights.map(hl => h('li', { className: 'text-sm text-muted' }, hl));
+            itemChildren.push(h('ul', { className: 'list-disc list-inside space-y-1 mb-3' }, ...hList));
+          }
+
+          if (Array.isArray(exp.techStack) && exp.techStack.length > 0) {
+            const tags = exp.techStack.map(t => h('span', { className: 'text-xs px-2 py-0.5 rounded bg-line/50 text-muted font-mono' }, t));
+            itemChildren.push(h('div', { className: 'flex flex-wrap gap-1.5 mt-2' }, ...tags));
+          }
+
+          timeline.appendChild(h('div', { className: 'card p-5 timeline-node relative' }, ...itemChildren));
+        });
+      }
+
+      // Education & Info Section
+      let hasAboutData = false;
+      if (Array.isArray(data.education) && data.education.length > 0) {
+        hasAboutData = true;
+        document.getElementById('edu-card').classList.remove('hidden');
+        const eduList = document.getElementById('edu-list');
+        data.education.forEach(edu => {
+          eduList.appendChild(h('div', { className: 'border-b border-line/60 last:border-0 pb-3 last:pb-0' },
+            h('div', { className: 'flex justify-between items-baseline gap-2' },
+              h('div', { className: 'font-bold text-ink' }, edu.school || ''),
+              edu.period ? h('span', { className: 'text-xs text-muted font-mono' }, edu.period) : null
+            ),
+            h('div', { className: 'text-sm text-muted' }, 
+              [edu.degree, edu.major].filter(Boolean).join(' · ')
+            ),
+            edu.notes ? h('div', { className: 'text-xs text-muted/80 mt-1' }, edu.notes) : null
+          ));
+        });
+      }
+
+      // Languages & Links
+      const hasLang = Array.isArray(basics.languages) && basics.languages.length > 0;
+      const hasLinks = Array.isArray(data.links) && data.links.length > 0;
+
+      if (hasLang || hasLinks) {
+        hasAboutData = true;
+        document.getElementById('info-card').classList.remove('hidden');
+
+        if (hasLang) {
+          const langWrapper = document.getElementById('lang-wrapper');
+          langWrapper.classList.remove('hidden');
+          const langList = document.getElementById('lang-list');
+          basics.languages.forEach(l => {
+            langList.appendChild(h('div', { className: 'text-sm text-ink border-b border-dashed border-line/60 py-1 last:border-0' }, l));
+          });
+        }
+
+        if (hasLinks) {
+          const linksWrapper = document.getElementById('links-wrapper');
+          linksWrapper.classList.remove('hidden');
+          const linksList = document.getElementById('links-list');
+          data.links.forEach(lk => {
+            const valid = safeUrl(lk.url);
+            if (valid) {
+              linksList.appendChild(h('a', {
+                href: valid,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                className: 'text-xs font-semibold px-3 py-1.5 rounded-md bg-bg border border-line text-teal hover:underline'
+              }, lk.label || lk.type || '連結'));
+            }
+          });
+        }
+      }
+
+      if (hasAboutData) {
+        document.getElementById('about').classList.remove('hidden');
+      }
+
+      // Footer
+      const footerContent = document.getElementById('footer-content');
+      const copyText = `© ${new Date().getFullYear()} ${name || ''} · 個人履歷`;
+      footerContent.appendChild(h('div', {}, copyText));
+      if (generatedAt) {
+        footerContent.appendChild(h('div', { className: 'text-xs opacity-75 mt-1' }, `最後更新：${generatedAt}`));
+      }
+    })();
+  </script>
+</body>
+</html>

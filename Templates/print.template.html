@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{PAGE_TITLE}}</title>
+<style>
+  /* A4 正式履歷（列印 / PDF 用）。螢幕上顯示為一張紙，方便在後台預覽。 */
+  @page { size: A4; margin: 14mm 15mm 14mm 15mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0; color: #1f2937; background: #e5e7eb;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC", sans-serif;
+    font-size: 10pt; line-height: 1.55;
+  }
+  .sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 16px auto; padding: 14mm 15mm; box-shadow: 0 2px 12px rgba(0,0,0,.15); }
+  @media print { body { background: #fff; } .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; zoom: 1 !important; } }
+
+  header { display: flex; gap: 14px; align-items: flex-start; border-bottom: 2px solid #1e3a8a; padding-bottom: 9px; }
+  header .who { flex: 1; min-width: 0; }
+  h1 { font-size: 21pt; margin: 0; letter-spacing: .02em; color: #111827; }
+  .title { font-size: 11.5pt; color: #1e3a8a; font-weight: 600; margin-top: 1px; }
+  .contact { margin-top: 5px; font-size: 9pt; color: #4b5563; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .contact a { color: inherit; text-decoration: none; }
+  .photo { width: 26mm; height: 32mm; object-fit: cover; border: 1px solid #d1d5db; }
+
+  section { margin-top: 10px; }
+  h2 { font-size: 11pt; color: #1e3a8a; margin: 0 0 5px; padding-bottom: 2px; border-bottom: 1px solid #c7d2fe; letter-spacing: .08em; }
+  p { margin: 0; }
+  .summary { text-align: justify; }
+
+  table.skills { width: 100%; border-collapse: collapse; }
+  table.skills th { width: 28mm; text-align: left; vertical-align: top; font-weight: 600; color: #374151; padding: 1px 8px 1px 0; white-space: nowrap; }
+  table.skills td { padding: 1px 0; }
+
+  .item { margin-bottom: 7px; break-inside: avoid; page-break-inside: avoid; }
+  .item-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .item-title { font-weight: 700; color: #111827; font-size: 10.5pt; }
+  .item-sub { color: #4b5563; }
+  .period { color: #6b7280; font-size: 9pt; white-space: nowrap; }
+  .desc { color: #374151; margin-top: 1px; }
+  ul { margin: 2px 0 0; padding-left: 15px; }
+  li { margin: 0; }
+  .tech { margin-top: 2px; font-size: 8.5pt; color: #6b7280; }
+  .tech b { font-weight: 600; color: #4b5563; }
+  footer { margin-top: 12px; font-size: 8pt; color: #9ca3af; text-align: right; }
+</style>
+</head>
+<body data-photo="{{PHOTO_URL}}">
+<div class="sheet" id="sheet"></div>
+<script id="profile-data" type="application/json">{{PROFILE_JSON}}</script>
+<script id="private-data" type="application/json">{{PRIVATE_JSON}}</script>
+<script>
+(function () {
+  'use strict';
+  function h(tag, cls) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, c) {
+    if (c == null || c === false || c === '') return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; }
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  function has(s) { return typeof s === 'string' && s.trim().length > 0; }
+  function arr(a) { return Array.isArray(a) ? a : []; }
+  function safeUrl(u) {
+    try { var x = new URL(String(u || '').trim()); return ['http:', 'https:', 'mailto:'].indexOf(x.protocol) >= 0 ? x.href : null; }
+    catch (e) { return null; }
+  }
+  function section(title, body) { return body ? h('section', null, h('h2', null, title), body) : null; }
+  function list(items) { return items.length ? h('ul', null, items.map(function (t) { return h('li', null, t); })) : null; }
+  function tech(items) { return items.length ? h('div', 'tech', h('b', null, '技術：'), items.join('、')) : null; }
+
+  var d = JSON.parse(document.getElementById('profile-data').textContent);
+  var priv = {};
+  try { priv = JSON.parse(document.getElementById('private-data').textContent) || {}; } catch (e) {}
+  var b = d.basics || {};
+
+  // 聯絡資訊：投遞版才有手機；Email 以投遞用 Email 優先
+  var contact = [];
+  if (has(b.location)) contact.push(h('span', null, b.location));
+  if (has(priv.phone)) contact.push(h('span', null, '手機 ' + priv.phone));
+  var email = has(priv.email) ? priv.email : b.email;
+  if (has(email)) { var ea = h('a', null, email); ea.href = 'mailto:' + email; contact.push(ea); }
+  arr(d.links).forEach(function (l) {
+    var href = safeUrl(l && l.url);
+    if (!href || href.indexOf('mailto:') === 0) return;
+    var a = h('a', null, href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''));
+    a.href = href;
+    contact.push(a);
+  });
+
+  var photoUrl = document.body.getAttribute('data-photo');
+  var photo = null;
+  if (has(photoUrl)) { photo = h('img', 'photo'); photo.src = photoUrl; photo.alt = ''; }
+
+  var header = h('header', null,
+    h('div', 'who',
+      h('h1', null, b.name),
+      has(b.title) ? h('div', 'title', b.title) : null,
+      contact.length ? h('div', 'contact', contact) : null),
+    photo);
+
+  var skills = arr(d.skillCategories);
+  var skillTable = skills.length ? h('table', 'skills', h('tbody', null, skills.map(function (c) {
+    return h('tr', null, h('th', null, c.category), h('td', null, arr(c.skills).join('、')));
+  }))) : null;
+
+  var exp = arr(d.experience).map(function (x) {
+    return h('div', 'item',
+      h('div', 'item-head',
+        h('div', null, h('span', 'item-title', x.company), has(x.title) ? h('span', 'item-sub', '｜' + x.title) : null),
+        h('span', 'period', [x.period, x.location].filter(has).join('・'))),
+      has(x.summary) ? h('p', 'desc', x.summary) : null,
+      list(arr(x.highlights)),
+      tech(arr(x.techStack)));
+  });
+
+  var projects = arr(d.projects).map(function (p) {
+    return h('div', 'item',
+      h('div', 'item-head',
+        h('div', null, h('span', 'item-title', p.name), has(p.role) ? h('span', 'item-sub', '｜' + p.role) : null),
+        h('span', 'period', p.period || '')),
+      has(p.background) ? h('p', 'desc', p.background) : null,
+      list(arr(p.achievements)),
+      tech(arr(p.techStack)));
+  });
+
+  var edu = arr(d.education).map(function (e) {
+    return h('div', 'item',
+      h('div', 'item-head',
+        h('div', null, h('span', 'item-title', e.school), h('span', 'item-sub', ' ' + [e.degree, e.major].filter(has).join(' '))),
+        h('span', 'period', e.period || '')),
+      has(e.notes) ? h('p', 'desc', e.notes) : null);
+  });
+
+  var langs = arr(b.languages);
+  document.getElementById('sheet').append(
+    header,
+    section('個人簡介', has(b.summary) ? h('p', 'summary', b.summary) : null),
+    section('專業技能', skillTable),
+    section('工作經歷', exp.length ? h('div', null, exp) : null),
+    section('精選專案', projects.length ? h('div', null, projects) : null),
+    section('學歷', edu.length ? h('div', null, edu) : null),
+    section('語言能力', langs.length ? h('p', null, langs.join('、')) : null),
+    h('footer', null, '更新日期 {{GENERATED_AT}}')
+  );
+  document.title = (b.name || '') + ' 履歷';
+
+  // 螢幕預覽時縮放成符合寬度（列印 / PDF 不受影響）
+  function fit() {
+    var s = document.getElementById('sheet');
+    var w = 210 * 96 / 25.4 + 32;
+    s.style.zoom = window.matchMedia('print').matches ? '' : String(Math.min(1, window.innerWidth / w));
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('beforeprint', function () { document.getElementById('sheet').style.zoom = ''; });
+})();
+</script>
+</body>
+</html>

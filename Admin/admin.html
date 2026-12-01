@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<title>履歷後台</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { -webkit-tap-highlight-color: transparent; }
+  .field-input { width: 100%; border: 1px solid #cbd5e1; border-radius: .6rem; padding: .55rem .7rem; font-size: 16px; background: #fff; }
+  .field-input:focus { outline: 2px solid #6366f1; outline-offset: -1px; border-color: transparent; }
+  .field-input.invalid { border-color: #ef4444; background: #fef2f2; }
+  textarea.field-input { min-height: 5.5rem; line-height: 1.6; resize: vertical; }
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(90deg); }
+  .tab-btn[aria-selected="true"] { background: #4f46e5; color: #fff; }
+  .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+  #preview-frame { background: #fff; }
+  .safe-bottom { padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased">
+<div class="flex h-[100dvh] flex-col">
+
+  <!-- 頂部列 -->
+  <header class="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-2.5">
+    <div class="min-w-0 flex-1">
+      <h1 class="truncate text-base font-bold">履歷後台 <span id="dirty" class="ml-1 hidden rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700">未儲存</span></h1>
+      <p id="status" class="truncate text-xs text-slate-500">載入中…</p>
+    </div>
+    <button id="publish" class="shrink-0 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm active:bg-indigo-700 disabled:opacity-50">儲存並發布</button>
+  </header>
+
+  <div class="flex min-h-0 flex-1">
+    <!-- 編輯區 -->
+    <section id="pane-edit" class="flex min-h-0 w-full flex-col lg:w-[46%] lg:border-r lg:border-slate-200">
+      <nav id="tabs" class="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2" role="tablist"></nav>
+      <div id="editor" class="min-h-0 flex-1 overflow-y-auto p-4 pb-28 lg:pb-8"></div>
+    </section>
+
+    <!-- 預覽區 -->
+    <section id="pane-preview" class="hidden min-h-0 flex-1 flex-col lg:flex">
+      <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm">
+        <select id="variant" class="rounded-lg border border-slate-300 bg-white px-2 py-1.5">
+          <option value="web">網頁</option>
+          <option value="public">PDF 公開版</option>
+          <option value="apply">PDF 投遞版（含手機）</option>
+        </select>
+        <button id="mobile-width" class="hidden rounded-lg border border-slate-300 px-2.5 py-1.5 lg:inline-block">📱 手機寬度</button>
+        <span id="preview-state" class="text-xs text-slate-400"></span>
+      </div>
+      <div id="frame-wrap" class="flex min-h-0 flex-1 justify-center overflow-auto bg-slate-200">
+        <iframe id="preview-frame" title="預覽" sandbox="allow-scripts allow-popups" class="h-full w-full border-0"></iframe>
+      </div>
+    </section>
+  </div>
+
+  <!-- 手機底部切換 -->
+  <nav class="safe-bottom fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t border-slate-200 bg-white/95 px-4 pt-2 backdrop-blur lg:hidden">
+    <button data-pane="edit" class="pane-btn flex-1 rounded-xl py-2.5 text-sm font-semibold">✏️ 編輯</button>
+    <button data-pane="preview" class="pane-btn flex-1 rounded-xl py-2.5 text-sm font-semibold">👀 預覽</button>
+  </nav>
+</div>
+
+<!-- 發布結果 -->
+<div id="result" class="fixed inset-0 z-30 hidden items-end justify-center bg-black/40 p-0 sm:items-center sm:p-6">
+  <div class="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl">
+    <div id="result-body"></div>
+    <button id="result-close" class="mt-5 w-full rounded-xl bg-slate-900 py-2.5 font-semibold text-white">關閉</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- API ----------
+  async function api(path, opts) {
+    opts = opts || {};
+    const headers = Object.assign({ 'X-RSB-Admin': '1' }, opts.json !== undefined ? { 'Content-Type': 'application/json' } : {});
+    const res = await fetch(path, { method: opts.method || (opts.json !== undefined || opts.body ? 'POST' : 'GET'), headers, body: opts.json !== undefined ? JSON.stringify(opts.json) : opts.body });
+    if (res.status === 401) { setStatus('登入已失效：請在電腦上重新掃描 QR code', true); throw new Error('401'); }
+    return res;
+  }
+
+  // ---------- 小工具 ----------
+  function h(tag, attrs) {
+    const el = document.createElement(tag);
+    if (attrs) for (const k of Object.keys(attrs)) {
+      const v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else el.setAttribute(k, v === true ? '' : String(v));
+    }
+    for (let i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, c) {
+    if (c == null || c === false || c === '') return;
+    if (Array.isArray(c)) { c.forEach(x => add(el, x)); return; }
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  const $ = id => document.getElementById(id);
+  // replaceChildren 不會攤平陣列、會把 null 印成文字，統一用 fill()
+  function fill(el, ...c) { el.replaceChildren(); add(el, c); }
+  function setStatus(text, bad) { const s = $('status'); s.textContent = text; s.className = 'truncate text-xs ' + (bad ? 'text-red-600' : 'text-slate-500'); }
+
+  // ---------- 編輯器定義 ----------
+  const LINK_TYPES = ['github', 'linkedin', 'email', 'website', 'blog', 'other'];
+  const SECTIONS = [
+    { id: 'basics', label: '基本資料', kind: 'object', get: () => state.profile.basics, fields: [
+      { k: 'name', l: '姓名', req: 1 }, { k: 'title', l: '職稱', req: 1 }, { k: 'tagline', l: '一句話標語' },
+      { k: 'summary', l: '個人簡介', t: 'textarea', req: 1 }, { k: 'location', l: '所在城市' },
+      { k: 'email', l: '公開 Email', t: 'email' }, { k: 'yearsOfExperience', l: '工作年資（年）', t: 'number' },
+      { k: 'languages', l: '語言能力（每行一項）', t: 'lines' } ] },
+    { id: 'skills', label: '技能', kind: 'list', key: 'skillCategories', title: i => i.category || '（未命名分類）',
+      blank: () => ({ category: '', skills: [] }), fields: [
+      { k: 'category', l: '分類名稱', req: 1 }, { k: 'skills', l: '技能（用逗號或頓號分隔）', t: 'tags', req: 1 } ] },
+    { id: 'projects', label: '專案', kind: 'list', key: 'projects', title: i => i.name || '（未命名專案）',
+      blank: () => ({ name: '', role: '', period: '', background: '', architecture: '', techStack: [], achievements: [], link: '' }), fields: [
+      { k: 'name', l: '專案名稱', req: 1 }, { k: 'role', l: '擔任角色' }, { k: 'period', l: '期間' },
+      { k: 'background', l: '背景 / 要解決的問題', t: 'textarea', req: 1 }, { k: 'architecture', l: '技術架構', t: 'textarea' },
+      { k: 'techStack', l: '使用技術（逗號分隔，網站會用來篩選）', t: 'tags', req: 1 },
+      { k: 'achievements', l: '量化成果（每行一項）', t: 'lines' }, { k: 'link', l: '連結（https://…）', t: 'url' } ] },
+    { id: 'experience', label: '經歷', kind: 'list', key: 'experience', title: i => [i.company, i.title].filter(Boolean).join('｜') || '（未命名）',
+      blank: () => ({ company: '', title: '', period: '', location: '', summary: '', highlights: [], techStack: [] }), fields: [
+      { k: 'company', l: '公司', req: 1 }, { k: 'title', l: '職稱', req: 1 }, { k: 'period', l: '期間' }, { k: 'location', l: '地點' },
+      { k: 'summary', l: '職責概要', t: 'textarea' }, { k: 'highlights', l: '主要成果（每行一項）', t: 'lines' },
+      { k: 'techStack', l: '使用技術（逗號分隔）', t: 'tags' } ] },
+    { id: 'education', label: '學歷', kind: 'list', key: 'education', title: i => [i.school, i.degree].filter(Boolean).join(' ') || '（未命名）',
+      blank: () => ({ school: '', degree: '', major: '', period: '', notes: '' }), fields: [
+      { k: 'school', l: '學校', req: 1 }, { k: 'degree', l: '學位' }, { k: 'major', l: '科系' }, { k: 'period', l: '期間' }, { k: 'notes', l: '備註（論文、榮譽）' } ] },
+    { id: 'links', label: '連結', kind: 'list', key: 'links', title: i => i.label || i.url || '（未命名連結）',
+      blank: () => ({ type: 'website', label: '', url: '' }), fields: [
+      { k: 'type', l: '類型', t: 'select', options: LINK_TYPES }, { k: 'label', l: '顯示文字' }, { k: 'url', l: '網址（https://… 或 mailto:…）', t: 'url', req: 1 } ] },
+    { id: 'private', label: '投遞用聯絡', kind: 'object', get: () => state.private,
+      note: '這裡的資料只存在電腦的 data/private.json，只會出現在「投遞版 PDF」，不會出現在網站和公開版 PDF。', fields: [
+      { k: 'phone', l: '手機', t: 'tel' }, { k: 'email', l: '投遞用 Email（留空則用公開 Email）', t: 'email' } ] },
+    { id: 'site', label: '版型・照片・輸出', kind: 'custom' },
+  ];
+
+  let state = null;       // { profile, private, template }
+  let meta = null;        // /api/state 其他資訊
+  let currentTab = 'basics';
+  let dirty = false;
+
+  function markDirty() { dirty = true; $('dirty').classList.remove('hidden'); schedulePreview(); }
+  function markClean() { dirty = false; $('dirty').classList.add('hidden'); }
+  window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- 欄位 ----------
+  function toText(v, t) {
+    if (t === 'tags') return (v || []).join('、');
+    if (t === 'lines') return (v || []).join('\n');
+    return v == null ? '' : String(v);
+  }
+  function fromText(s, t) {
+    if (t === 'tags') return s.split(/[,，、\n]/).map(x => x.trim()).filter(Boolean);
+    if (t === 'lines') return s.split('\n').map(x => x.trim()).filter(Boolean);
+    if (t === 'number') { const n = parseInt(s, 10); return isNaN(n) ? null : n; }
+    return s;
+  }
+  function field(obj, f, onChange) {
+    const id = 'f' + Math.random().toString(36).slice(2);
+    let input;
+    if (f.t === 'select') {
+      input = h('select', { id, class: 'field-input' }, f.options.map(o => h('option', { value: o, selected: obj[f.k] === o }, o)));
+    } else if (f.t === 'textarea' || f.t === 'lines') {
+      input = h('textarea', { id, class: 'field-input', rows: f.t === 'lines' ? 4 : 3 });
+      input.value = toText(obj[f.k], f.t);
+    } else {
+      const type = { email: 'email', url: 'url', tel: 'tel', number: 'number' }[f.t] || 'text';
+      input = h('input', { id, class: 'field-input', type, inputmode: f.t === 'number' ? 'numeric' : null, value: toText(obj[f.k], f.t) });
+    }
+    const validate = () => input.classList.toggle('invalid', !!f.req && !input.value.trim());
+    input.addEventListener('input', () => { obj[f.k] = fromText(input.value, f.t); validate(); onChange && onChange(); markDirty(); });
+    validate();
+    return h('div', { class: 'mb-3' },
+      h('label', { for: id, class: 'mb-1 block text-sm font-medium text-slate-600' }, f.l, f.req ? h('span', { class: 'text-red-500' }, ' *') : null),
+      input);
+  }
+
+  // ---------- 分頁 ----------
+  function renderTabs() {
+    $('tabs').replaceChildren(...SECTIONS.map(s => {
+      let count = '';
+      if (s.kind === 'list') count = ' ' + (state.profile[s.key] || []).length;
+      return h('button', { class: 'tab-btn shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-3.5 py-1.5 text-sm font-medium text-slate-600',
+        role: 'tab', 'aria-selected': String(s.id === currentTab), onclick: () => { currentTab = s.id; renderTabs(); renderEditor(); } }, s.label + count);
+    }));
+  }
+
+  function renderEditor() {
+    const ed = $('editor');
+    ed.scrollTop = 0;
+    if (!state.profile) return renderEmpty();
+    const s = SECTIONS.find(x => x.id === currentTab);
+    if (s.kind === 'object') {
+      ed.replaceChildren(...[
+        s.note ? h('p', { class: 'mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800' }, '🔒 ' + s.note) : null,
+        h('div', { class: 'rounded-2xl bg-white p-4 shadow-sm' }, s.fields.map(f => field(s.get(), f)))].filter(Boolean));
+    } else if (s.kind === 'list') {
+      renderList(s);
+    } else {
+      renderSite();
+    }
+  }
+
+  function renderList(s) {
+    const items = state.profile[s.key] = state.profile[s.key] || [];
+    const ed = $('editor');
+    const move = (i, d) => { const j = i + d; if (j < 0 || j >= items.length) return; [items[i], items[j]] = [items[j], items[i]]; markDirty(); renderList(s); };
+    const cards = items.map((item, i) => {
+      const title = h('span', { class: 'min-w-0 flex-1 truncate font-semibold' }, s.title(item));
+      const btn = (label, aria, fn) => h('button', { class: 'rounded-lg px-2 py-1 text-slate-500 active:bg-slate-200', 'aria-label': aria, onclick: e => { e.preventDefault(); fn(); } }, label);
+      return h('details', { class: 'mb-3 rounded-2xl bg-white shadow-sm', open: items.length <= 2 || null },
+        h('summary', { class: 'flex cursor-pointer items-center gap-2 p-4' },
+          h('span', { class: 'chev text-slate-400 transition' }, '▶'), title,
+          btn('↑', '上移', () => move(i, -1)), btn('↓', '下移', () => move(i, 1)),
+          btn('🗑', '刪除', () => { if (confirm('確定刪除「' + s.title(item) + '」？')) { items.splice(i, 1); markDirty(); renderTabs(); renderList(s); } })),
+        h('div', { class: 'border-t border-slate-100 p-4' }, s.fields.map(f => field(item, f, () => { title.textContent = s.title(item); }))));
+    });
+    ed.replaceChildren(...cards,
+      h('button', { class: 'w-full rounded-2xl border-2 border-dashed border-slate-300 py-3 font-semibold text-slate-500 active:bg-slate-200',
+        onclick: () => { items.push(s.blank()); markDirty(); renderTabs(); renderList(s); ed.lastElementChild.previousElementSibling?.setAttribute('open', ''); ed.scrollTop = ed.scrollHeight; } }, '＋ 新增'));
+  }
+
+  function renderSite() {
+    const ed = $('editor');
+    const card = (title, ...c) => h('div', { class: 'mb-4 rounded-2xl bg-white p-4 shadow-sm' }, h('h2', { class: 'mb-3 font-semibold' }, title), c);
+
+    const tpl = meta.templates.map(t => h('label', { class: 'mb-2 flex items-center gap-3 rounded-xl border border-slate-200 p-3' },
+      h('input', { type: 'radio', name: 'tpl', value: t.name, checked: state.template === t.name, onchange: () => { state.template = t.name; markDirty(); } }),
+      h('span', null, t.label)));
+
+    const photoBox = h('div', { class: 'flex items-center gap-4' });
+    function drawPhoto() {
+      fill(photoBox,
+        meta.hasPhoto ? h('img', { src: '/api/photo?ts=' + Date.now(), class: 'h-24 w-20 rounded-lg object-cover ring-1 ring-slate-200', alt: '' })
+                      : h('div', { class: 'flex h-24 w-20 items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-400' }, '沒有照片'),
+        h('div', { class: 'flex flex-col gap-2' },
+          h('label', { class: 'cursor-pointer rounded-lg bg-indigo-50 px-3 py-2 text-center text-sm font-medium text-indigo-700' }, '📷 拍照 / 選照片',
+            h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', class: 'hidden', onchange: e => upload(e.target.files[0]) })),
+          meta.hasPhoto ? h('button', { class: 'rounded-lg px-3 py-2 text-sm text-red-600', onclick: removePhoto }, '移除照片') : null));
+    }
+    async function upload(file) {
+      if (!file) return;
+      const fd = new FormData(); fd.append('photo', file);
+      const r = await api('/api/photo', { body: fd });
+      if (!r.ok) { alert((await r.json()).error || '上傳失敗'); return; }
+      meta.hasPhoto = true; drawPhoto(); markDirty();
+    }
+    async function removePhoto() {
+      if (!confirm('確定移除照片？')) return;
+      await api('/api/photo', { method: 'DELETE' });
+      meta.hasPhoto = false; drawPhoto(); markDirty();
+    }
+    drawPhoto();
+
+    const f = meta.files || {};
+    const link = (href, text) => href ? h('a', { href, target: '_blank', class: 'block rounded-xl border border-slate-200 p-3 font-medium text-indigo-700' }, text) : null;
+    const outputs = [link(f.index, '🌐 開啟網頁 index.html'), link(f.pdf, '📄 PDF 公開版（網站上可下載）'), link(f.apply, '🔒 PDF 投遞版（含手機，只在本機）')].filter(Boolean);
+
+    const backups = (meta.backups || []).slice(0, 10).map(name => h('div', { class: 'flex items-center justify-between border-b border-slate-100 py-2 text-sm last:border-0' },
+      h('span', null, name.replace(/^profile-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.json$/, '$1/$2/$3 $4:$5:$6')),
+      h('button', { class: 'rounded-lg bg-slate-100 px-3 py-1', onclick: async () => {
+        if (dirty && !confirm('目前有未儲存的修改，載入備份會覆蓋編輯中的內容，確定？')) return;
+        const r = await api('/api/backups/' + encodeURIComponent(name));
+        if (r.ok) { state.profile = await r.json(); markDirty(); currentTab = 'basics'; renderTabs(); renderEditor(); setStatus('已載入備份，按「儲存並發布」才會生效'); }
+      } }, '載入')));
+
+    fill(ed,
+      card('網頁版型', tpl, h('p', { class: 'text-xs text-slate-500' }, '用 --style 讓 AI 設計的版型也會出現在這裡。PDF 固定使用正式 A4 版型。')),
+      card('大頭照', photoBox, h('p', { class: 'mt-3 text-xs text-slate-500' }, '發布時會自動移除 JPEG 的 EXIF（例如拍攝地點）。')),
+      card('已發布的檔案', outputs.length ? outputs : h('p', { class: 'text-sm text-slate-500' }, '還沒發布過。'),
+        f.updatedAt ? h('p', { class: 'mt-2 text-xs text-slate-500' }, '最後發布：' + f.updatedAt) : null,
+        !meta.pdfEnabled ? h('p', { class: 'mt-2 text-xs text-amber-700' }, '找不到 Edge / Chrome 或已停用 PDF，發布時只會產出網頁。') : null),
+      card('版本紀錄（每次發布前自動備份）', backups.length ? backups : h('p', { class: 'text-sm text-slate-500' }, '還沒有備份。')));
+  }
+
+  function renderEmpty() {
+    $('editor').replaceChildren(h('div', { class: 'rounded-2xl bg-white p-6 text-center shadow-sm' },
+      h('p', { class: 'mb-2 text-lg font-semibold' }, '還沒有履歷資料'),
+      h('p', { class: 'mb-4 text-sm text-slate-500' }, '在電腦執行 dotnet run 解析你的履歷後重新整理，或先用範例資料開始編輯。'),
+      h('button', { class: 'rounded-xl bg-indigo-600 px-4 py-2 font-semibold text-white', onclick: async () => {
+        const r = await api('/api/sample'); state.profile = await r.json(); markDirty(); renderTabs(); renderEditor();
+      } }, '用範例資料開始')));
+  }
+
+  // ---------- 預覽 ----------
+  let previewTimer = null, previewSeq = 0;
+  function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(refreshPreview, 600); }
+  async function refreshPreview() {
+    if (!state || !state.profile) return;
+    const seq = ++previewSeq;
+    $('preview-state').textContent = '更新中…';
+    try {
+      const r = await api('/api/preview', { json: { profile: state.profile, private: state.private, template: state.template, variant: $('variant').value } });
+      const html = await r.text();
+      if (seq !== previewSeq) return;
+      $('preview-frame').srcdoc = r.ok ? html : '<p style="font-family:sans-serif;padding:20px">預覽失敗</p>';
+      $('preview-state').textContent = r.ok ? '已更新 ' + new Date().toLocaleTimeString() : '預覽失敗';
+    } catch (e) { $('preview-state').textContent = '預覽失敗'; }
+  }
+  $('variant').addEventListener('change', refreshPreview);
+  $('mobile-width').addEventListener('click', () => {
+    const f = $('preview-frame');
+    const narrow = f.style.maxWidth !== '390px';
+    f.style.maxWidth = narrow ? '390px' : '';
+    $('mobile-width').textContent = narrow ? '🖥 一般寬度' : '📱 手機寬度';
+  });
+
+  // 手機：編輯 / 預覽切換
+  function showPane(p) {
+    $('pane-edit').classList.toggle('hidden', p !== 'edit');
+    $('pane-preview').classList.toggle('hidden', p !== 'preview');
+    $('pane-preview').classList.toggle('flex', p === 'preview');
+    document.querySelectorAll('.pane-btn').forEach(b => {
+      const on = b.dataset.pane === p;
+      b.className = 'pane-btn flex-1 rounded-xl py-2.5 text-sm font-semibold ' + (on ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600');
+    });
+    if (p === 'preview') refreshPreview();
+  }
+  document.querySelectorAll('.pane-btn').forEach(b => b.addEventListener('click', () => showPane(b.dataset.pane)));
+  const desktop = window.matchMedia('(min-width: 1024px)');
+  function layout() {
+    if (desktop.matches) { $('pane-edit').classList.remove('hidden'); $('pane-preview').classList.remove('hidden'); $('pane-preview').classList.add('flex'); }
+    else showPane(location.hash === '#preview' ? 'preview' : 'edit');
+  }
+  desktop.addEventListener('change', layout);
+
+  // ---------- 發布 ----------
+  $('publish').addEventListener('click', async () => {
+    if (!state.profile) return;
+    const btn = $('publish');
+    btn.disabled = true; btn.textContent = '發布中…';
+    setStatus('驗證、個資檢查、產出網頁與 PDF 中…');
+    try {
+      const r = await api('/api/publish', { json: { profile: state.profile, private: state.private, template: state.template } });
+      const res = await r.json();
+      if (!res.ok) { showResult(false, res); setStatus('發布失敗，請修正後再試', true); return; }
+      state.profile = res.profile; meta.files = res.files; meta.backups = res.backups;
+      markClean(); renderTabs(); renderEditor(); refreshPreview();
+      setStatus('已發布 ' + new Date().toLocaleTimeString());
+      showResult(true, res);
+    } catch (e) {
+      if (e.message !== '401') setStatus('發布失敗：' + e.message, true);
+    } finally { btn.disabled = false; btn.textContent = '儲存並發布'; }
+  });
+
+  function showResult(ok, res) {
+    const list = (title, items, cls) => items && items.length ? h('div', { class: 'mt-4' }, h('p', { class: 'mb-1 text-sm font-semibold ' + cls }, title),
+      h('ul', { class: 'list-disc space-y-1 pl-5 text-sm text-slate-600' }, items.map(x => h('li', null, x)))) : null;
+    const f = res.files || {};
+    const link = (href, text) => href ? h('a', { href, target: '_blank', class: 'mt-2 block rounded-xl bg-indigo-50 p-3 text-center font-semibold text-indigo-700' }, text) : null;
+    fill($('result-body'),
+      h('h2', { class: 'text-lg font-bold ' + (ok ? 'text-emerald-700' : 'text-red-600') }, ok ? '✅ 已發布' : '❌ 未發布'),
+      ok ? h('p', { class: 'mt-1 text-sm text-slate-600' }, '網頁與 PDF 已更新，舊資料已自動備份。') : null,
+      list('需要修正', res.errors, 'text-red-600'),
+      list('個資檢查（已自動處理）', res.findings, 'text-amber-700'),
+      list('提醒', res.warnings, 'text-slate-700'),
+      ok ? [link(f.index, '🌐 開啟網頁'), link(f.pdf, '📄 PDF 公開版'), link(f.apply, '🔒 PDF 投遞版')] : null);
+    $('result').classList.replace('hidden', 'flex');
+  }
+  $('result-close').addEventListener('click', () => $('result').classList.replace('flex', 'hidden'));
+
+  // ---------- 啟動 ----------
+  (async function init() {
+    try {
+      const r = await api('/api/state');
+      meta = await r.json();
+      state = { profile: meta.profile, private: meta.private || { phone: '', email: '' }, template: meta.template || 'retro' };
+      if (state.profile) for (const s of SECTIONS) if (s.kind === 'list') state.profile[s.key] = state.profile[s.key] || [];
+      setStatus(state.profile ? (state.profile.basics.name + ' · 版型 ' + state.template + (meta.files && meta.files.updatedAt ? ' · 最後發布 ' + meta.files.updatedAt : '')) : '尚無資料');
+      renderTabs(); renderEditor(); layout(); refreshPreview();
+    } catch (e) { if (e.message !== '401') setStatus('載入失敗：' + e.message, true); }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="scroll-smooth">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{PAGE_TITLE}}</title>
+  <meta name="description" content="{{META_DESCRIPTION}}" />
+  <meta property="og:type" content="profile" />
+  <meta property="og:title" content="{{PAGE_TITLE}}" />
+  <meta property="og:description" content="{{META_DESCRIPTION}}" />
+  <meta name="generator" content="ResumeSiteBuilder" />
+  <meta name="color-scheme" content="light dark" />
+  <!-- 在繪製前決定主題，避免閃爍 -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.classList.toggle('dark', dark);
+      } catch (e) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '"PingFang TC"', '"Noto Sans TC"', '"Microsoft JhengHei"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    section[id] { scroll-margin-top: 5rem; }
+    .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; }
+    .reveal.is-visible { opacity: 1; transform: none; }
+    .no-scrollbar { scrollbar-width: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .reveal { opacity: 1; transform: none; transition: none; }
+    }
+    @media print {
+      header, #project-filters, .no-print { display: none !important; }
+      .reveal { opacity: 1 !important; transform: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-700 antialiased transition-colors duration-300 dark:bg-slate-950 dark:text-slate-300">
+  <div aria-hidden="true" class="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[520px] bg-gradient-to-b from-indigo-100/80 via-violet-50/40 to-transparent dark:from-indigo-950/50 dark:via-slate-950/0"></div>
+
+  <header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/75 backdrop-blur-md dark:border-slate-800/70 dark:bg-slate-950/70">
+    <div class="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6">
+      <a href="#top" id="brand" class="shrink-0 font-semibold tracking-tight text-slate-900 dark:text-white"></a>
+      <nav id="nav" class="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-sm sm:justify-end" aria-label="主要導覽">
+        <a data-nav="skills" href="#skills" class="nav-link whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">技能</a>
+        <a data-nav="projects" href="#projects" class="nav-link whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">專案</a>
+        <a data-nav="experience" href="#experience" class="nav-link whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">經歷</a>
+        <a data-nav="education" href="#education" class="nav-link whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">學歷</a>
+        <a data-nav="contact" href="#contact" class="nav-link whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">聯絡</a>
+      </nav>
+      <button id="theme-toggle" type="button" aria-label="切換深色 / 淺色模式" title="切換深色 / 淺色模式"
+        class="no-print inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+        <svg class="hidden h-5 w-5 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <svg class="h-5 w-5 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="top" class="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
+    <section id="hero" class="reveal pb-12 pt-12 sm:pb-16 sm:pt-20" aria-label="個人簡介"></section>
+
+    <section id="skills" class="reveal py-10 sm:py-14">
+      <div class="mb-8">
+        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-400">Skills</p>
+        <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">技術棧</h2>
+      </div>
+      <div id="skills-grid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+    </section>
+
+    <section id="projects" class="reveal py-10 sm:py-14">
+      <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-400">Projects</p>
+          <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">精選專案</h2>
+        </div>
+        <p id="project-count" class="text-sm text-slate-500 dark:text-slate-400" aria-live="polite"></p>
+      </div>
+      <div id="project-filters" class="mb-6 flex flex-wrap gap-2" role="group" aria-label="依技術標籤篩選專案"></div>
+      <div id="project-list" class="grid gap-5 md:grid-cols-2"></div>
+      <p id="project-empty" class="hidden rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-500 dark:border-slate-700 dark:text-slate-400">沒有符合篩選條件的專案。</p>
+    </section>
+
+    <section id="experience" class="reveal py-10 sm:py-14">
+      <div class="mb-8">
+        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-400">Experience</p>
+        <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">工作經歷</h2>
+      </div>
+      <ol id="experience-list" class="relative ms-2 border-s border-slate-200 dark:border-slate-800"></ol>
+    </section>
+
+    <section id="education" class="reveal py-10 sm:py-14">
+      <div class="mb-8">
+        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-400">Education</p>
+        <h2 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">學歷</h2>
+      </div>
+      <div id="education-list" class="grid gap-4 sm:grid-cols-2"></div>
+    </section>
+
+    <section id="contact" class="reveal py-10 sm:py-14">
+      <div class="overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 p-8 text-white shadow-xl shadow-indigo-500/20 sm:p-12">
+        <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-100">Contact</p>
+        <h2 class="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">一起聊聊？</h2>
+        <p class="mt-3 max-w-xl text-indigo-100">歡迎透過以下管道與我聯繫，討論合作機會或職缺。</p>
+        <div id="contact-links" class="mt-6 flex flex-wrap gap-3"></div>
+        <a id="pdf-link" href="{{PDF_URL}}" download class="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50">⬇ 下載 PDF 履歷</a>
+        <script>if (!'{{PDF_URL}}') document.getElementById('pdf-link').remove();</script>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200 py-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-500">
+    <p>© <span id="footer-year"></span> <span id="footer-name"></span> · 最後更新 {{GENERATED_AT}}</p>
+  </footer>
+
+  <script id="profile-data" type="application/json">{{PROFILE_JSON}}</script>
+  <script>
+  (function () {
+    'use strict';
+
+    // ---------- 工具 ----------
+    // h()：以 textContent 建立節點。資料一律當文字處理；只有下方固定的 ICONS 會透過 html 屬性插入。
+    function h(tag, attrs) {
+      var el = document.createElement(tag);
+      if (attrs) {
+        Object.keys(attrs).forEach(function (k) {
+          var v = attrs[k];
+          if (v == null || v === false) return;
+          if (k === 'class') el.className = v;
+          else if (k === 'html') el.innerHTML = v;
+          else if (k.indexOf('on') === 0 && typeof v === 'function') el.addEventListener(k.slice(2), v);
+          else el.setAttribute(k, v === true ? '' : String(v));
+        });
+      }
+      for (var i = 2; i < arguments.length; i++) append(el, arguments[i]);
+      return el;
+    }
+    function append(el, c) {
+      if (c == null || c === false || c === '') return;
+      if (Array.isArray(c)) { c.forEach(function (x) { append(el, x); }); return; }
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    function has(s) { return typeof s === 'string' && s.trim().length > 0; }
+    function arr(a) { return Array.isArray(a) ? a : []; }
+    function safeUrl(u) {
+      if (!has(u)) return null;
+      try {
+        var url = new URL(u.trim());
+        return ['http:', 'https:', 'mailto:'].indexOf(url.protocol) >= 0 ? url.href : null;
+      } catch (e) { return null; }
+    }
+    function initials(name) {
+      if (!has(name)) return '?';
+      if (/[㐀-鿿]/.test(name)) return name.trim().slice(0, 1);
+      return name.trim().split(/\s+/).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+    }
+
+    var S = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="100%" height="100%" viewBox="0 0 24 24"';
+    var ICONS = {
+      pin: '<svg ' + S + '><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+      briefcase: '<svg ' + S + '><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>',
+      globe: '<svg ' + S + '><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+      check: '<svg ' + S + '><path d="M20 6 9 17l-5-5"/></svg>',
+      email: '<svg ' + S + '><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>',
+      github: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>',
+      linkedin: '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28ZM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13ZM7.12 20.45H3.56V9h3.56v11.45ZM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0Z"/></svg>',
+      blog: '<svg ' + S + '><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+      website: '<svg ' + S + '><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+      link: '<svg ' + S + '><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    };
+    function icon(name, cls) {
+      return h('span', { class: 'inline-block shrink-0 ' + (cls || 'h-4 w-4'), 'aria-hidden': 'true', html: ICONS[name] || ICONS.link });
+    }
+
+    var CARD = 'rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/60';
+    var CHIP = 'inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+    var MINI = 'rounded-md px-2 py-0.5 text-xs font-medium transition ';
+    var MINI_OFF = MINI + 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20';
+    var MINI_ON = MINI + 'bg-indigo-600 text-white dark:bg-indigo-500';
+    var FILTER = 'inline-flex items-center rounded-full border px-3.5 py-1.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ';
+    var FILTER_OFF = FILTER + 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-indigo-500 dark:hover:text-indigo-300';
+    var FILTER_ON = FILTER + 'border-indigo-600 bg-indigo-600 text-white shadow-sm shadow-indigo-500/30 dark:border-indigo-500 dark:bg-indigo-500';
+
+    function hideSection(id) {
+      var s = document.getElementById(id); if (s) s.classList.add('hidden');
+      var n = document.querySelector('[data-nav="' + id + '"]'); if (n) n.classList.add('hidden');
+    }
+
+    var data;
+    try {
+      data = JSON.parse(document.getElementById('profile-data').textContent);
+    } catch (e) {
+      document.getElementById('hero').textContent = '履歷資料載入失敗。';
+      return;
+    }
+    var basics = data.basics || {};
+
+    // ---------- 連結 ----------
+    function linkButton(l, variant) {
+      var href = safeUrl(l && l.url);
+      if (!href) return null;
+      var isMail = href.indexOf('mailto:') === 0;
+      var label = has(l.label) ? l.label : (isMail ? href.slice(7) : new URL(href).hostname);
+      var type = ICONS[l.type] ? l.type : (isMail ? 'email' : 'link');
+      var cls = variant === 'light'
+        ? 'inline-flex items-center gap-2 rounded-xl bg-white/15 px-4 py-2 text-sm font-medium text-white ring-1 ring-white/30 backdrop-blur transition hover:bg-white/25'
+        : variant === 'primary'
+          ? 'inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200'
+          : 'inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800';
+      return h('a', { href: href, class: cls, target: isMail ? null : '_blank', rel: isMail ? null : 'noopener noreferrer' },
+        icon(type), label);
+    }
+
+    // ---------- Hero ----------
+    function renderHero() {
+      document.getElementById('brand').textContent = basics.name || '';
+      var meta = [];
+      if (has(basics.location)) meta.push(h('span', { class: 'inline-flex items-center gap-1.5' }, icon('pin'), basics.location));
+      if (basics.yearsOfExperience) meta.push(h('span', { class: 'inline-flex items-center gap-1.5' }, icon('briefcase'), basics.yearsOfExperience + ' 年經驗'));
+      if (arr(basics.languages).length) meta.push(h('span', { class: 'inline-flex items-center gap-1.5' }, icon('globe'), basics.languages.join('、')));
+      var links = arr(data.links).map(function (l, i) { return linkButton(l, i === 0 ? 'primary' : 'default'); }).filter(Boolean);
+
+      document.getElementById('hero').append(
+        h('div', { class: 'flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8' },
+          h('div', { class: 'flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-3xl font-bold text-white shadow-lg shadow-indigo-500/30 sm:h-24 sm:w-24', 'aria-hidden': 'true' }, initials(basics.name)),
+          h('div', { class: 'min-w-0' },
+            has(basics.title) ? h('p', { class: 'text-sm font-semibold text-indigo-600 dark:text-indigo-400' }, basics.title) : null,
+            h('h1', { class: 'mt-1 text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl' }, basics.name),
+            has(basics.tagline) ? h('p', { class: 'mt-3 text-lg text-slate-600 dark:text-slate-400' }, basics.tagline) : null,
+            meta.length ? h('div', { class: 'mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500 dark:text-slate-400' }, meta) : null
+          )
+        ),
+        has(basics.summary) ? h('p', { class: 'mt-8 max-w-3xl text-base leading-8 sm:text-lg sm:leading-9' }, basics.summary) : null,
+        links.length ? h('div', { class: 'no-print mt-8 flex flex-wrap gap-3' }, links) : null
+      );
+    }
+
+    // ---------- 技能 ----------
+    function renderSkills() {
+      var cats = arr(data.skillCategories);
+      if (!cats.length) return hideSection('skills');
+      var grid = document.getElementById('skills-grid');
+      cats.forEach(function (c) {
+        grid.append(h('div', { class: CARD },
+          h('h3', { class: 'text-sm font-semibold text-slate-900 dark:text-white' }, c.category),
+          h('div', { class: 'mt-4 flex flex-wrap gap-2' }, arr(c.skills).map(function (s) { return h('span', { class: CHIP }, s); }))
+        ));
+      });
+    }
+
+    // ---------- 專案 + 標籤篩選 ----------
+    var projects = arr(data.projects);
+    var selected = new Set();
+    var tagCount = new Map();
+    projects.forEach(function (p) {
+      new Set(arr(p.techStack)).forEach(function (t) { tagCount.set(t, (tagCount.get(t) || 0) + 1); });
+    });
+    var tags = Array.from(tagCount.keys()).sort(function (a, b) {
+      return (tagCount.get(b) - tagCount.get(a)) || a.localeCompare(b, 'zh-Hant');
+    });
+
+    function toggleTag(t) {
+      if (selected.has(t)) selected.delete(t); else selected.add(t);
+      updateProjects();
+    }
+
+    function filterButton(label, active, onclick, count) {
+      return h('button', { type: 'button', class: active ? FILTER_ON : FILTER_OFF, 'aria-pressed': String(active), onclick: onclick },
+        label, count != null ? h('span', { class: 'ms-1.5 text-xs opacity-70' }, String(count)) : null);
+    }
+
+    function field(label, text) {
+      return h('div', { class: 'mt-4' },
+        h('p', { class: 'text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500' }, label),
+        h('p', { class: 'mt-1 text-sm leading-7' }, text));
+    }
+
+    function projectCard(p) {
+      var href = safeUrl(p.link);
+      var sub = [p.role, p.period].filter(has).join(' · ');
+      return h('article', { class: CARD + ' flex flex-col transition duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md dark:hover:border-indigo-700' },
+        h('div', { class: 'flex items-start justify-between gap-3' },
+          h('div', { class: 'min-w-0' },
+            h('h3', { class: 'text-lg font-semibold text-slate-900 dark:text-white' }, p.name),
+            sub ? h('p', { class: 'mt-1 text-sm text-slate-500 dark:text-slate-400' }, sub) : null),
+          href ? h('a', { href: href, target: '_blank', rel: 'noopener noreferrer', class: 'inline-flex shrink-0 items-center gap-1 text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400', 'aria-label': '開啟「' + p.name + '」連結' }, icon('link', 'h-3.5 w-3.5'), '連結') : null),
+        has(p.background) ? field('專案背景', p.background) : null,
+        has(p.architecture) ? field('技術架構', p.architecture) : null,
+        arr(p.achievements).length ? h('div', { class: 'mt-4' },
+          h('p', { class: 'text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500' }, '量化成果'),
+          h('ul', { class: 'mt-2 space-y-2' }, p.achievements.map(function (a) {
+            return h('li', { class: 'flex gap-2 text-sm leading-6' }, icon('check', 'mt-1 h-4 w-4 text-emerald-500'), h('span', null, a));
+          }))) : null,
+        arr(p.techStack).length ? h('div', { class: 'mt-auto flex flex-wrap gap-1.5 pt-5' }, p.techStack.map(function (t) {
+          return h('button', { type: 'button', class: selected.has(t) ? MINI_ON : MINI_OFF, title: '篩選使用 ' + t + ' 的專案', onclick: function () { toggleTag(t); } }, t);
+        })) : null
+      );
+    }
+
+    function updateProjects() {
+      var filters = document.getElementById('project-filters');
+      filters.replaceChildren(
+        filterButton('全部', selected.size === 0, function () { selected.clear(); updateProjects(); }, projects.length)
+      );
+      tags.forEach(function (t) { filters.append(filterButton(t, selected.has(t), function () { toggleTag(t); }, tagCount.get(t))); });
+
+      var visible = projects.filter(function (p) {
+        return selected.size === 0 || arr(p.techStack).some(function (t) { return selected.has(t); });
+      });
+      document.getElementById('project-list').replaceChildren.apply(document.getElementById('project-list'), visible.map(projectCard));
+      document.getElementById('project-empty').classList.toggle('hidden', visible.length > 0);
+      document.getElementById('project-count').textContent = selected.size
+        ? '顯示 ' + visible.length + ' / ' + projects.length + ' 個專案（符合任一已選標籤）'
+        : '共 ' + projects.length + ' 個專案 · 點選技術標籤可篩選';
+    }
+
+    function renderProjects() {
+      if (!projects.length) return hideSection('projects');
+      if (tags.length < 2) document.getElementById('project-filters').classList.add('hidden');
+      updateProjects();
+    }
+
+    // ---------- 經歷 ----------
+    function renderExperience() {
+      var items = arr(data.experience);
+      if (!items.length) return hideSection('experience');
+      var list = document.getElementById('experience-list');
+      items.forEach(function (x) {
+        var meta = [x.period, x.location].filter(has).join(' · ');
+        list.append(h('li', { class: 'relative mb-10 ms-6 last:mb-0' },
+          h('span', { class: 'absolute -start-[31px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-white bg-indigo-500 dark:border-slate-950', 'aria-hidden': 'true' }),
+          h('div', { class: 'flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4' },
+            h('h3', { class: 'text-lg font-semibold text-slate-900 dark:text-white' },
+              x.title, h('span', { class: 'font-normal text-slate-500 dark:text-slate-400' }, ' @ ' + x.company)),
+            meta ? h('p', { class: 'shrink-0 text-sm text-slate-500 dark:text-slate-400' }, meta) : null),
+          has(x.summary) ? h('p', { class: 'mt-2 text-sm leading-7' }, x.summary) : null,
+          arr(x.highlights).length ? h('ul', { class: 'mt-3 space-y-1.5' }, x.highlights.map(function (t) {
+            return h('li', { class: 'flex gap-2 text-sm leading-6' }, h('span', { class: 'mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400 dark:bg-slate-600', 'aria-hidden': 'true' }), h('span', null, t));
+          })) : null,
+          arr(x.techStack).length ? h('div', { class: 'mt-3 flex flex-wrap gap-1.5' }, x.techStack.map(function (t) {
+            return h('span', { class: 'rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-400' }, t);
+          })) : null
+        ));
+      });
+    }
+
+    // ---------- 學歷 ----------
+    function renderEducation() {
+      var items = arr(data.education);
+      if (!items.length) return hideSection('education');
+      var list = document.getElementById('education-list');
+      items.forEach(function (e) {
+        var degree = [e.degree, e.major].filter(has).join(' · ');
+        list.append(h('div', { class: CARD },
+          h('div', { class: 'flex items-baseline justify-between gap-3' },
+            h('h3', { class: 'font-semibold text-slate-900 dark:text-white' }, e.school),
+            has(e.period) ? h('span', { class: 'shrink-0 text-sm text-slate-500 dark:text-slate-400' }, e.period) : null),
+          degree ? h('p', { class: 'mt-1 text-sm' }, degree) : null,
+          has(e.notes) ? h('p', { class: 'mt-2 text-sm text-slate-500 dark:text-slate-400' }, e.notes) : null
+        ));
+      });
+    }
+
+    // ---------- 聯絡 ----------
+    function renderContact() {
+      var links = arr(data.links).map(function (l) { return linkButton(l, 'light'); }).filter(Boolean);
+      if (!links.length) return hideSection('contact');
+      document.getElementById('contact-links').append.apply(document.getElementById('contact-links'), links);
+    }
+
+    // ---------- 主題切換 ----------
+    document.getElementById('theme-toggle').addEventListener('click', function () {
+      var dark = !document.documentElement.classList.contains('dark');
+      document.documentElement.classList.toggle('dark', dark);
+      try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+    });
+    // 使用者沒有手動選擇時，跟隨系統主題變化
+    try {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function (e) {
+        if (!localStorage.getItem('theme')) document.documentElement.classList.toggle('dark', e.matches);
+      });
+    } catch (e) {}
+
+    // ---------- 捲動效果：淡入 + 導覽列目前區段 ----------
+    function setupScrollEffects() {
+      var sections = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
+      if (!('IntersectionObserver' in window)) {
+        sections.forEach(function (s) { s.classList.add('is-visible'); });
+        return;
+      }
+      var reveal = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('is-visible'); reveal.unobserve(en.target); } });
+      }, { threshold: 0.08 });
+      sections.forEach(function (s) { reveal.observe(s); });
+
+      var ACTIVE = ['bg-slate-100', 'text-slate-900', 'dark:bg-slate-800', 'dark:text-white'];
+      var spy = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          document.querySelectorAll('.nav-link').forEach(function (a) {
+            var on = a.getAttribute('data-nav') === en.target.id;
+            ACTIVE.forEach(function (c) { a.classList.toggle(c, on); });
+          });
+        });
+      }, { rootMargin: '-45% 0px -50% 0px' });
+      document.querySelectorAll('main section[id]').forEach(function (s) { spy.observe(s); });
+    }
+
+    renderHero();
+    renderSkills();
+    renderProjects();
+    renderExperience();
+    renderEducation();
+    renderContact();
+    document.getElementById('footer-year').textContent = String(new Date().getFullYear());
+    document.getElementById('footer-name').textContent = basics.name || '';
+    if (has(basics.name)) document.title = document.title || basics.name;
+    setupScrollEffects();
+  })();
+  </script>
+</body>
+</html>
