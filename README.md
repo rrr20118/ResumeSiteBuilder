@@ -153,7 +153,18 @@ dotnet run -- --admin --lan    # 同一個 Wi-Fi 的手機也能用
 
 ## 部署到 GitHub Pages
 
-`output/` 裡的檔案就是一個完整的靜態網站（`index.html`、`resume.pdf`、照片）。把這幾個檔案放到另一個 repo（或 `gh-pages` 分支）並開啟 GitHub Pages 即可。
+`output/` 裡的檔案就是一個完整的靜態網站（`index.html`、`resume.pdf`、照片）。免費方案的 GitHub Pages 需要**公開** repo，所以請另外建一個只放網站的公開 repo（建議命名為 `帳號.github.io`），程式碼 repo 維持私人。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1
+```
+
+`scripts/publish-site.ps1` 的流程：
+1. 第一次執行時詢問公開 repo 網址，之後記在 `data/pages-repo.txt`
+2. 發布前再掃一次網頁，有手機號碼或身分證字號就停止
+3. 把 `output/` 推上去，沒有變動就不推
+
+`scripts/admin.ps1` 則是一鍵開啟後台（含手機 QR code）。兩個腳本都可以建成桌面捷徑，雙擊就能使用。
 
 **不要部署 `data/` 和 `input/`**，裡面有你的手機與原始履歷。本 repo 的 `.gitignore` 已排除這兩個資料夾和 `output/`。
 

@@ -1,0 +1,47 @@
+# ResumeSiteBuilder：給 Claude 的操作說明
+
+使用者記不住指令，會用口語提出需求。請依下表直接執行，不要叫使用者自己打指令。
+
+## 口語需求 → 要做的事
+
+| 使用者可能會說 | 執行 |
+|---|---|
+| 「我這禮拜做很多，幫我更新履歷」「掃描我的工作成果」「更新專案經歷」 | 先 `dotnet run -- --scan-work`，再於背景執行 `dotnet run -- --admin --lan --tab scan` |
+| 「開後台」「我要改履歷」「用手機改」 | 背景執行 `dotnet run -- --admin --lan` |
+| 「發布網站」「更新 GitHub Pages」 | `powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1`（第一次會詢問公開 repo 網址，需要使用者回答） |
+| 「重新解析履歷」「我換了新履歷」 | `dotnet run`（履歷放在 `input/`） |
+| 「重新設計版型」 | 刪除 `data/style.hash` 後 `dotnet run` |
+
+### 更新履歷（掃描工作成果）的流程
+
+1. `dotnet run -- --scan-work`：
+   - 在本機執行 `../工作成果統計/report.js --json`
+   - 合併、排名專案
+   - Gemini 產生建議，存到 `data/work-suggestions.json`
+2. 把終端機印出的建議摘要給使用者看。至少包含：挑了哪些專案、理由、經歷與技能的變更、警告。
+3. 背景啟動後台 `dotnet run -- --admin --lan --tab scan`。瀏覽器會自動開到「🔍 掃描建議」分頁。
+4. 提醒使用者三件事：
+   - 勾選要的項目後按「套用」，確認無誤再按「儲存並發布」，履歷才會更新
+   - 手機要用的話，掃描終端機上的 QR code
+   - 改完之後可以說「發布網站」，更新 GitHub Pages
+5. **不要**直接改 `data/profile.json`。一律讓使用者在後台確認。
+
+「這禮拜」只是口語。掃描一律統計全部期間，因為履歷要放的是累計成果。
+
+## 執行前檢查
+
+- 金鑰從使用者環境變數讀取：`$env:GEMINI_API_KEY = [Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')`。**不要印出金鑰。**
+- 如果 `dotnet run` 因為 exe 被鎖住而 build 失敗，表示後台已經在執行。請使用者關掉舊的後台視窗，或先用 `Get-Process ResumeSiteBuilder` 確認。
+- 後台會一直執行，請用背景執行，不要讓前景卡住。
+
+## 隱私規則（不可違反）
+
+- 掃描工作成果時，只送匿名專案名稱（`publicName`）、性質、期間、技術清單、統計數字給 AI。不可送出程式碼、commit 說明、資料庫內容、客戶名稱。
+- `input/`、`data/` 含個資，不可 commit、不可發布。`input/style/index.html` 含真實個資。
+- 發布到 GitHub Pages 只能放 `output/` 的內容。
+
+## Git
+
+- 這個 repo 的作者身分是 `rrr20118 <rrr20118@gmail.com>`（只設在本 repo，不要動全域的 Rosa 設定）。
+- **commit 不要加 `Co-Authored-By` 或任何 Claude 署名。**
+- 只有使用者要求時才 commit / push。

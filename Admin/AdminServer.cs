@@ -89,7 +89,7 @@ public static class AdminServer
             await next();
         });
 
-        app.MapGet("/login", (HttpContext ctx, string? t) =>
+        app.MapGet("/login", (HttpContext ctx, string? t, string? tab) =>
         {
             if (t is null || !TokenEquals(t, token))
                 return Results.Content(Page("連結無效", "通行碼不正確或已重設，請重新掃描終端機上的 QR code。"), "text/html; charset=utf-8", Encoding.UTF8, 401);
@@ -100,7 +100,8 @@ public static class AdminServer
                 MaxAge = TimeSpan.FromDays(30),
                 Path = "/",
             });
-            return Results.Redirect("/");
+            // tab 只接受英文小寫（例如 scan），避免被當成任意跳轉
+            return Results.Redirect(tab is not null && System.Text.RegularExpressions.Regex.IsMatch(tab, "^[a-z]{1,20}$") ? "/#" + tab : "/");
         });
 
         app.MapGet("/", () => Results.File(adminHtml, "text/html; charset=utf-8"));
@@ -127,6 +128,37 @@ public static class AdminServer
         {
             var p = ResumeParser.ParseAndValidate(MockLlmClient.SampleJson).Profile;
             return Results.Json(p, Json);
+        });
+
+        // ── 掃描工作成果 → 建議（只送統計數字給 AI；結果由前端勾選後才套用到編輯中的履歷）──
+        app.MapGet("/api/suggestions", () => Results.Json(new { suggestions = WorkScanner.Load(store) }, Json));
+        var scanLock = new SemaphoreSlim(1, 1);
+        app.MapPost("/api/scan", async (HttpContext ctx) =>
+        {
+            if (!await scanLock.WaitAsync(0, ct)) return Results.Json(new { ok = false, error = "已經在掃描中，請稍候。" }, Json, statusCode: 409);
+            ILlmClient? client = null;
+            try
+            {
+                var body = await ReadBody(ctx);
+                var profile = body?.Profile ?? store.LoadProfile();
+                if (profile is null) return Results.Json(new { ok = false, error = "還沒有履歷資料。" }, Json, statusCode: 400);
+                profile.Normalize();
+                ConsoleUi.Info($"[{DateTime.Now:HH:mm:ss}] 後台：掃描工作成果中…");
+                client = LlmClientFactory.Create(settings, cli.Mock, cli.MockRetryDemo);
+                var s = await new WorkScanner(settings, root).ScanAsync(client, profile, store, ct);
+                ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台：已產生 {s.Projects.Count} 個專案建議");
+                return Results.Json(new { ok = true, suggestions = s }, Json);
+            }
+            catch (Exception ex) when (ex is IOException or LlmException or LlmConfigurationException or InvalidOperationException)
+            {
+                ConsoleUi.Warn($"後台掃描失敗：{ex.Message}");
+                return Results.Json(new { ok = false, error = ex.Message }, Json, statusCode: 500);
+            }
+            finally
+            {
+                (client as IDisposable)?.Dispose();
+                scanLock.Release();
+            }
         });
 
         app.MapGet("/api/backups/{name}", (string name) =>
@@ -243,7 +275,7 @@ public static class AdminServer
         PrintAccessInfo(port, token, cli.Lan, store.DataDir);
         if (store.LoadProfile() is null)
             ConsoleUi.Warn("data/profile.json 還不存在：可先執行 dotnet run（或 dotnet run -- --mock）產生，或在後台選「用範例資料開始」。");
-        TryOpenBrowser($"http://localhost:{port}/login?t={token}");
+        TryOpenBrowser($"http://localhost:{port}/login?t={token}" + (cli.Tab is null ? "" : "&tab=" + Uri.EscapeDataString(cli.Tab)));
 
         try { await app.WaitForShutdownAsync(ct); }
         catch (OperationCanceledException) { }

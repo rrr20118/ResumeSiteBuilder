@@ -141,6 +141,7 @@
       note: '這裡的資料只存在電腦的 data/private.json，只會出現在「投遞版 PDF」，不會出現在網站和公開版 PDF。', fields: [
       { k: 'phone', l: '手機', t: 'tel' }, { k: 'email', l: '投遞用 Email（留空則用公開 Email）', t: 'email' } ] },
     { id: 'site', label: '版型・照片・輸出', kind: 'custom' },
+    { id: 'scan', label: '🔍 掃描建議', kind: 'scan' },
   ];
 
   let state = null;       // { profile, private, template }
@@ -205,6 +206,8 @@
         h('div', { class: 'rounded-2xl bg-white p-4 shadow-sm' }, s.fields.map(f => field(s.get(), f)))].filter(Boolean));
     } else if (s.kind === 'list') {
       renderList(s);
+    } else if (s.kind === 'scan') {
+      renderScan();
     } else {
       renderSite();
     }
@@ -280,6 +283,102 @@
         f.updatedAt ? h('p', { class: 'mt-2 text-xs text-slate-500' }, '最後發布：' + f.updatedAt) : null,
         !meta.pdfEnabled ? h('p', { class: 'mt-2 text-xs text-amber-700' }, '找不到 Edge / Chrome 或已停用 PDF，發布時只會產出網頁。') : null),
       card('版本紀錄（每次發布前自動備份）', backups.length ? backups : h('p', { class: 'text-sm text-slate-500' }, '還沒有備份。')));
+  }
+
+  // ---------- 掃描建議（工作成果統計 → AI 挑專案、更新經歷與技能）----------
+  let suggestions = null, scanning = false;
+  async function loadSuggestions() {
+    try { const r = await api('/api/suggestions'); suggestions = (await r.json()).suggestions; } catch (e) { }
+  }
+  async function runScan() {
+    scanning = true; renderScan(); setStatus('掃描工作成果中（統計在本機執行，AI 只收到統計數字）…');
+    try {
+      const r = await api('/api/scan', { json: { profile: state.profile } });
+      const res = await r.json();
+      if (!res.ok) { alert(res.error || '掃描失敗'); setStatus('掃描失敗：' + (res.error || ''), true); }
+      else { suggestions = res.suggestions; setStatus('已產生建議：勾選要的項目後按「套用」'); }
+    } catch (e) { if (e.message !== '401') setStatus('掃描失敗：' + e.message, true); }
+    finally { scanning = false; if (currentTab === 'scan') renderScan(); }
+  }
+
+  function renderScan() {
+    const ed = $('editor');
+    const card = (title, ...c) => h('div', { class: 'mb-4 rounded-2xl bg-white p-4 shadow-sm' }, title ? h('h2', { class: 'mb-3 font-semibold' }, title) : null, c);
+    const check = (on, fn) => h('input', { type: 'checkbox', class: 'mt-1 h-5 w-5 shrink-0 accent-indigo-600', checked: on || null, onchange: e => fn(e.target.checked) });
+    const intro = card(null,
+      h('p', { class: 'mb-3 text-sm text-slate-600' }, '讀取「工作成果統計」的結果，由 AI 挑出最值得放的 3–5 個專案，並更新經歷的數字與技能。'),
+      h('p', { class: 'mb-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800' }, '🔒 統計在電腦本機執行。AI 只會收到匿名專案名稱與數字，不會收到程式碼、commit 說明或資料庫。'),
+      h('button', { class: 'w-full rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: scanning || null, onclick: runScan },
+        scanning ? '掃描中…（約 1 分鐘）' : suggestions ? '🔄 重新掃描' : '🔍 掃描工作成果'));
+    if (!suggestions) { fill(ed, intro); return; }
+
+    const s = suggestions;
+    const sel = { projects: new Set(s.projects.map(p => p.id)), exp: !!s.experience, skills: new Set(s.skills.map((_, i) => i)) };
+    const names = new Set((state.profile.projects || []).map(p => p.name));
+
+    const projCards = s.projects.map((p, i) => h('label', { class: 'mb-3 flex gap-3 rounded-xl border border-slate-200 p-3' },
+      check(true, on => on ? sel.projects.add(p.id) : sel.projects.delete(p.id)),
+      h('div', { class: 'min-w-0 flex-1' },
+        h('p', { class: 'font-semibold' }, (i + 1) + '. ' + p.project.name, h('span', { class: 'ml-2 text-xs font-normal text-slate-500' }, p.project.period)),
+        h('p', { class: 'mt-1 text-sm text-indigo-700' }, '💡 ' + p.reason),
+        h('p', { class: 'mt-1 text-xs text-slate-400' }, p.stats),
+        h('p', { class: 'mt-2 text-sm text-slate-700' }, p.project.background),
+        h('ul', { class: 'mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600' }, (p.project.achievements || []).map(a => h('li', null, a))),
+        h('p', { class: 'mt-1 text-xs text-slate-500' }, '技術：' + (p.project.techStack || []).join('、')),
+        names.has(p.project.name) ? h('p', { class: 'mt-1 text-xs text-amber-700' }, '履歷已有同名專案，套用時會取代') : null)));
+    const others = s.others && s.others.length ? h('details', { class: 'text-sm' },
+      h('summary', { class: 'cursor-pointer text-slate-500' }, '其他 ' + s.others.length + ' 個專案（AI 判斷較不需要放）'),
+      h('ul', { class: 'mt-2 space-y-1 text-xs text-slate-500' }, s.others.map(o => h('li', null, o.name + '｜' + o.stats)))) : null;
+
+    const list = (title, items, cls) => h('div', { class: 'min-w-0 flex-1' }, h('p', { class: 'mb-1 text-xs font-semibold text-slate-500' }, title),
+      h('ul', { class: 'list-disc space-y-0.5 pl-5 text-sm ' + cls }, (items || []).map(x => h('li', null, x))));
+    const exp = s.experience ? card('經歷「' + s.experience.company + '」的主要成果',
+      h('label', { class: 'flex gap-3' }, check(true, on => sel.exp = on),
+        h('div', { class: 'flex min-w-0 flex-1 flex-col gap-3 sm:flex-row' },
+          list('目前', s.experience.current, 'text-slate-400 line-through decoration-slate-300'),
+          list('建議改成', s.experience.suggested, 'text-slate-700')))) : null;
+
+    const skills = s.skills.length ? card('技能：新增統計中有、但履歷還沒寫的技術',
+      s.skills.map((c, i) => h('label', { class: 'mb-2 flex gap-3' }, check(true, on => on ? sel.skills.add(i) : sel.skills.delete(i)),
+        h('span', { class: 'text-sm' }, h('b', null, c.category + '：'), c.skills.join('、'))))) : null;
+
+    const warn = s.warnings && s.warnings.length ? h('div', { class: 'mb-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-800' },
+      h('p', { class: 'mb-1 font-semibold' }, '⚠ 請確認'), h('ul', { class: 'list-disc pl-5' }, s.warnings.map(w => h('li', null, w)))) : null;
+
+    const apply = h('button', { class: 'w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white active:bg-emerald-700', onclick: () => applySelected(sel) }, '✅ 套用勾選的項目');
+
+    fill(ed, intro,
+      h('p', { class: 'mb-3 text-xs text-slate-500' }, '產生於 ' + new Date(s.generatedAt).toLocaleString() + '｜' + s.source + '｜統計：' + s.totals.projects + ' 個 repo、新增 ' + s.totals.newPages + ' 頁、修改 ' + s.totals.modifiedPages + ' 頁'),
+      warn,
+      card('建議放進履歷的專案（依值得放的程度排序）', projCards, others),
+      exp, skills, apply,
+      h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
+  }
+
+  function applySelected(sel) {
+    const s = suggestions, prof = state.profile;
+    const done = [];
+    const picked = s.projects.filter(p => sel.projects.has(p.id)).map(p => JSON.parse(JSON.stringify(p.project)));
+    if (picked.length) {
+      const pickedNames = new Set(picked.map(p => p.name));
+      prof.projects = picked.concat((prof.projects || []).filter(p => !pickedNames.has(p.name)));   // 工作專案排前面，其他（例如培訓專題）保留在後面
+      done.push(picked.length + ' 個專案');
+    }
+    if (sel.exp && s.experience && prof.experience[s.experience.index]) {
+      prof.experience[s.experience.index].highlights = s.experience.suggested.slice();
+      done.push('經歷成果');
+    }
+    let skillN = 0;
+    s.skills.forEach((c, i) => {
+      if (!sel.skills.has(i)) return;
+      const hit = prof.skillCategories.find(x => x.category === c.category);
+      if (hit) c.skills.forEach(k => { if (!hit.skills.includes(k)) { hit.skills.push(k); skillN++; } });
+      else { prof.skillCategories.push({ category: c.category, skills: c.skills.slice() }); skillN += c.skills.length; }
+    });
+    if (skillN) done.push(skillN + ' 項技能');
+    if (!done.length) { alert('沒有勾選任何項目。'); return; }
+    markDirty(); currentTab = 'projects'; renderTabs(); renderEditor();
+    setStatus('已套用：' + done.join('、') + '。確認內容後按「儲存並發布」');
   }
 
   function renderEmpty() {
@@ -376,7 +475,10 @@
       state = { profile: meta.profile, private: meta.private || { phone: '', email: '' }, template: meta.template || 'retro' };
       if (state.profile) for (const s of SECTIONS) if (s.kind === 'list') state.profile[s.key] = state.profile[s.key] || [];
       setStatus(state.profile ? (state.profile.basics.name + ' · 版型 ' + state.template + (meta.files && meta.files.updatedAt ? ' · 最後發布 ' + meta.files.updatedAt : '')) : '尚無資料');
+      const hashTab = SECTIONS.find(x => '#' + x.id === location.hash);   // 例如 /#scan 直接開「掃描建議」
+      if (hashTab) { currentTab = hashTab.id; if (hashTab.id === 'scan') await loadSuggestions(); }
       renderTabs(); renderEditor(); layout(); refreshPreview();
+      loadSuggestions();
     } catch (e) { if (e.message !== '401') setStatus('載入失敗：' + e.message, true); }
   })();
 })();

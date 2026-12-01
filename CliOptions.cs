@@ -21,6 +21,8 @@ public sealed class CliOptions
     public int? Port { get; private set; }
     public bool ResetToken { get; private set; }
     public bool NoPdf { get; private set; }
+    public bool ScanWork { get; private set; }
+    public string? Tab { get; private set; }
     public string? Error { get; private set; }
 
     public static CliOptions Parse(string[] args)
@@ -57,6 +59,8 @@ public sealed class CliOptions
                 case "--port": o.Port = int.TryParse(Next(), out var port) && port is > 0 and < 65536 ? port : null; if (o.Port is null) o.Error ??= "--port 需要 1–65535 的數字"; break;
                 case "--reset-token": o.ResetToken = true; break;
                 case "--no-pdf": o.NoPdf = true; break;
+                case "--scan-work": o.ScanWork = true; break;
+                case "--tab": o.Tab = Next()?.Trim().ToLowerInvariant(); break;
                 default: o.Error ??= $"無法辨識的參數：{a}"; break;
             }
         }
@@ -99,12 +103,14 @@ public sealed class CliOptions
           -t, --theme <版型>     retro（懷舊個人首頁風，預設）| modern（Tailwind 現代風）
               --privacy <模式>   mask（遮罩，預設）| warn（只警告）| strict（發現個資即中止）
               --no-pdf           不產出 PDF
+              --scan-work        掃描工作成果統計，由 AI 挑出值得放的專案並更新經歷數字（只送統計數字，不送程式碼），結果到後台「掃描建議」勾選套用
 
         後台（在電腦或手機上編輯履歷，儲存後自動重新產出網頁與 PDF）：
               --admin            啟動本機後台 http://localhost:5080
               --lan              允許同一個 Wi-Fi 的手機連線（終端機會顯示 QR code，掃描後才能進入）
               --port <埠號>      後台埠號（預設 5080）
               --reset-token      重新產生後台通行碼（讓已登入的裝置全部失效）
+              --tab <分頁>       後台開啟時直接切到某個分頁，例如 --tab scan（掃描建議）
 
           -h, --help             顯示說明
 

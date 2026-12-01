@@ -51,7 +51,7 @@ try
     string? autoStyleHash = null;
     var styleHashFile = Path.Combine(AppPaths.Resolve(root, settings.Paths.Data), "style.hash");
     var styleSaveName = (cli.TemplateName ?? "custom").Trim().ToLowerInvariant();
-    if (style is null && cli.Theme is null && !cli.Mock)
+    if (style is null && cli.Theme is null && !cli.Mock && !cli.ScanWork && !cli.Admin)
     {
         var styleDir = Path.Combine(Directory.Exists(inputPath) ? inputPath : Path.GetDirectoryName(inputPath) ?? inputPath, "style");
         var styleFiles = Directory.Exists(styleDir)
@@ -95,6 +95,33 @@ try
         llm = LlmClientFactory.Create(settings, cli.Mock, cli.MockRetryDemo);
         ConsoleUi.Ok($"推論服務：{llm.DisplayName}");
         return llm;
+    }
+
+    // ── 掃描工作成果 → 建議（到後台勾選套用）────────────────────────
+    if (cli.ScanWork)
+    {
+        var current = store.LoadProfile() ?? throw new InvalidOperationException("還沒有履歷資料：請先執行 dotnet run 解析履歷，再掃描工作成果。");
+        var scanner = new WorkScanner(settings, root);
+
+        ConsoleUi.Step(1, 3, "執行工作成果統計（只在本機，不會送出程式碼）");
+        ConsoleUi.Info($"工具：{AppPaths.Display(root, scanner.ToolDir)}");
+        var stats = await scanner.RunStatsToolAsync(Path.Combine(store.DataDir, "work-stats.json"), cts.Token);
+        var groups = scanner.Group(stats);
+        ConsoleUi.Ok($"{stats.Totals.Projects} 個 repo → 合併為 {groups.Count} 個專案｜{stats.Totals.Commits} 筆 commit｜新增 {stats.Totals.NewPages} 頁、修改既有 {stats.Totals.ModifiedPages} 頁");
+        foreach (var g in groups) ConsoleUi.Dim($"{g.Id}  {g.Score,6:0.0} 分  {g.PublicName}｜{g.Summary}");
+
+        ConsoleUi.Step(2, 3, "AI 挑選值得放的專案並撰寫條目（只送匿名名稱與統計數字）");
+        var suggestions = await scanner.SuggestAsync(Llm(), current, stats, groups, cts.Token);
+
+        ConsoleUi.Step(3, 3, "儲存建議");
+        WorkScanner.Save(store, suggestions);
+        foreach (var p in suggestions.Projects) ConsoleUi.Ok($"{p.Project.Name}（{p.Project.Period}）— {p.Reason}");
+        if (suggestions.Experience is not null) ConsoleUi.Info($"經歷「{suggestions.Experience.Company}」：建議 {suggestions.Experience.Suggested.Count} 項成果");
+        foreach (var c in suggestions.Skills) ConsoleUi.Info($"技能「{c.Category}」新增：{string.Join("、", c.Skills)}");
+        foreach (var w in suggestions.Warnings) ConsoleUi.Warn(w);
+        ConsoleUi.Ok($"已存到 {AppPaths.Display(root, WorkScanner.SuggestionsPath(store))}");
+        Console.WriteLine("\n  還沒有套用到履歷。請開後台的「掃描建議」分頁逐項勾選：dotnet run -- --admin");
+        return 0;
     }
 
     ResumeProfile profile;
