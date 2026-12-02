@@ -122,6 +122,7 @@ public static class AdminServer
                 backups = store.ListBackups(),
                 pdfEnabled = settings.Pdf.Enabled && HeadlessBrowser.Find(settings.Design.BrowserPath) is not null,
                 privacyMode = mode.ToString(),
+                maxProjects = Math.Clamp(settings.Work.MaxTotalProjects, 1, 20),
             }, Json);
         });
 

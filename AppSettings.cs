@@ -209,8 +209,10 @@ public sealed class WorkSettings
 {
     /// <summary>工作成果統計工具的資料夾（內含 report.js 與 config.json），相對於專案根目錄</summary>
     public string StatsTool { get; set; } = "../工作成果統計";
-    /// <summary>建議放進履歷的專案數上限（AI 會挑 3 到這個數字）</summary>
-    public int MaxProjects { get; set; } = 5;
+    /// <summary>建議放進履歷的公司專案數上限（AI 會挑 3 到這個數字）</summary>
+    public int MaxProjects { get; set; } = 4;
+    /// <summary>履歷上的專案總數上限（公司專案 + 個人專案 + 原有的）；套用掃描建議時超過的舊專案會被移除</summary>
+    public int MaxTotalProjects { get; set; } = 5;
     /// <summary>同一個上層資料夾的多個 repo 合併成一個專案（例如主系統 + 子系統）</summary>
     public bool GroupByFolder { get; set; } = true;
     /// <summary>最後一筆 commit 在幾天內，期間就寫「仍在進行」</summary>

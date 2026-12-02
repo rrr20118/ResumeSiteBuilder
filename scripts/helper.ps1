@@ -9,17 +9,17 @@ $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $hasWorkTool = Test-Path (Join-Path $root '..\工作成果統計\report.js')
 
 $actions = @(
-    @{ No = '1'; Name = '開後台改履歷';         Keys = '後台|修改|改履歷|編輯|手機|看一下|檢查';                Script = 'admin.ps1';         Wait = $false; Busy = $false }
-    @{ No = '2'; Name = '投遞職缺（專用 PDF）'; Keys = '投遞|職缺|應徵|面試|104|投履歷|投這';                  Script = 'admin.ps1';         Wait = $false; Busy = $false; Args = '-Tab tailor' }
-    @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析';                  Script = 'parse-resume.ps1';  Wait = $true;  Busy = $true }
-    @{ No = '4'; Name = '換樣式';               Keys = '樣式|版型|範本|風格|外觀|設計|style';                  Script = 'restyle.ps1';       Wait = $true;  Busy = $true }
-    @{ No = '5'; Name = '發布網站';             Keys = '發布|上線|網站|pages|github|公開';                     Script = 'publish-site.ps1';  Wait = $true;  Busy = $false }
-    @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1'; Wait = $true;  Busy = $true; NeedWorkTool = $true }
+    @{ No = '1'; Name = '開後台改履歷';         Keys = '後台|修改|改履歷|編輯|手機|看一下|檢查';                Script = 'admin.ps1';         Busy = $false }
+    @{ No = '2'; Name = '投遞職缺（專用 PDF）'; Keys = '投遞|職缺|應徵|面試|104|投履歷|投這';                  Script = 'admin.ps1';         Busy = $false; Args = '-Tab tailor' }
+    @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析';                  Script = 'parse-resume.ps1';   Busy = $true }
+    @{ No = '4'; Name = '換樣式';               Keys = '樣式|版型|範本|風格|外觀|設計|style';                  Script = 'restyle.ps1';        Busy = $true }
+    @{ No = '5'; Name = '發布網站';             Keys = '發布|上線|網站|pages|github|公開';                     Script = 'publish-site.ps1';   Busy = $false }
+    @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1';  Busy = $true; NeedWorkTool = $true }
 )
 # 用文字比對時的優先順序（例如「更新履歷，並開後台給我檢查」要算更新工作成果，不是開後台）
 $matchOrder = '6', '2', '5', '4', '3', '1'
 # 「重新設計」要排在「換樣式」前面判斷
-$redesign = @{ No = '7'; Name = '重新設計版型（範本沒換）'; Keys = '重新設計|再設計|重做版型|重新做版型'; Script = 'restyle.ps1'; Wait = $true; Busy = $true; Args = '-Force' }
+$redesign = @{ No = '7'; Name = '重新設計版型（範本沒換）'; Keys = '重新設計|再設計|重做版型|重新做版型'; Script = 'restyle.ps1'; Busy = $true; Args = '-Force' }
 
 function Find-Action([string]$text) {
     $t = $text.Trim()
@@ -85,6 +85,12 @@ while ($true) {
         Read-Host "`n  按 Enter 回到選單"
         continue
     }
+    # 上一個「換履歷 / 換樣式 / 更新工作成果」還在跑（編譯中還看不到後台程式，另外記著視窗）
+    if ($a.Busy -and $script:busyJob -and -not $script:busyJob.HasExited) {
+        Write-Host "  「$($script:busyName)」還在執行，等那個視窗跑完再試一次。" -ForegroundColor Yellow
+        Read-Host "`n  按 Enter 回到選單"
+        continue
+    }
     if ($a.Script -eq 'parse-resume.ps1') {
         $resumes = @(Get-ChildItem 'input' -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.pdf', '.md', '.txt' })
         $pdfs = @($resumes | Where-Object { $_.Extension -eq '.pdf' })
@@ -121,12 +127,16 @@ while ($true) {
     # 在新視窗執行；需要等的就等它結束再回到選單
     $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$root\scripts\$($a.Script)`""
     if ($a.Args) { $argList += " $($a.Args)" }
-    if ($a.Wait) {
-        Write-Host '  已在新視窗執行，完成後關掉那個視窗就會回到這裡…' -ForegroundColor Gray
-        Start-Process $ps -ArgumentList $argList -WorkingDirectory $root -Wait
-    } else {
-        Start-Process $ps -ArgumentList $argList -WorkingDirectory $root
-        Write-Host '  已在新視窗開啟後台，瀏覽器會自動打開。改完後關掉那個黑色視窗就會停止後台。' -ForegroundColor Gray
-        Start-Sleep -Seconds 2
+    # 一律在新視窗執行，小幫手馬上回到選單，可以繼續輸入
+    $job = Start-Process $ps -ArgumentList $argList -WorkingDirectory $root -PassThru
+    if ($a.Busy) { $script:busyJob = $job; $script:busyName = $a.Name }
+    $msg = switch ($a.Script) {
+        'admin.ps1'         { '已在新視窗開啟後台，瀏覽器會自動打開。改完後關掉那個黑色視窗就會停止後台。' }
+        'update-resume.ps1' { '已在新視窗開始掃描（約 1 分鐘），跑完會自動開後台的「掃描建議」。' }
+        'publish-site.ps1'  { '已在新視窗開始發布，第一次會問 repo 網址，請到那個視窗回答。' }
+        default             { '已在新視窗執行，進度請看那個視窗。' }
     }
+    Write-Host "  $msg" -ForegroundColor Gray
+    Write-Host '  這裡可以繼續輸入下一件事。' -ForegroundColor Gray
+    Read-Host "`n  按 Enter 回到選單"
 }

@@ -120,11 +120,14 @@ dotnet run
 
 ## 照範本設計網頁
 
-把你喜歡的網站範本放進 `input/style/`（`.html`，或 `.png` / `.jpg` / `.webp` 截圖），直接執行 `dotnet run`：
+把你喜歡的網站範本放進 `input/style/`（`.html`，或 `.png` / `.jpg` / `.webp` 截圖），再打開履歷小幫手打「我換了樣式」。
+不用小幫手的話，執行 `dotnet run -- --from-json data/profile.json`：沿用目前的履歷資料，只重新設計版型。直接 `dotnet run` 也會重新設計，但會順便重新解析 PDF，後台改過的內容會被取代。
+
+流程：
 
 1. AI 依範本風格設計版型，存成 `Templates/custom.template.html`
 2. 用無頭瀏覽器實際渲染，檢查有沒有 JS 錯誤、內容有沒有顯示，不合格就把錯誤回饋給 AI 重做
-3. 之後只要 `input/style/` 沒有變動，就直接沿用，不再呼叫 AI（想強制重新設計就刪除 `data/style.hash`）
+3. 之後只要 `input/style/` 沒有變動，就直接沿用，不再呼叫 AI（範本沒換但想再設計一次：小幫手打「重新設計版型」）
 
 也可以直接指定網址或檔案：
 
@@ -203,7 +206,7 @@ powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1
 - PDF 會保留這個連結，並標成「個人網站」；履歷裡沒寫也會自動補上，方便拿到 PDF 的人點過去
 - 有自訂網域的話，填在 `appsettings.json` 的 `Site.PublicUrl`
 
-`scripts/admin.ps1` 則是一鍵開啟後台（含手機 QR code）。兩個腳本都可以建成桌面捷徑，雙擊就能使用。
+這些動作都可以從履歷小幫手執行（打「發布網站」「我要改履歷」），不用記腳本名稱。
 
 **不要部署 `data/` 和 `input/`**，裡面有你的手機與原始履歷。本 repo 的 `.gitignore` 已排除這兩個資料夾和 `output/`。
 
@@ -253,9 +256,13 @@ dotnet run -- [選項]
 │   ├── TemplateDesigner.cs AI 依範本設計版型 + 靜態檢查
 │   ├── TemplateVerifier.cs 無頭瀏覽器實際渲染驗證
 │   ├── PdfExporter.cs      Edge / Chrome 列印成 A4 PDF
-│   └── Publisher.cs        產出網頁與兩份 PDF
+│   ├── WorkScanner.cs      掃描工作成果 → AI 建議要放的專案（只送統計數字）
+│   ├── JobTailor.cs        針對職缺挑選、排序既有內容（投遞專用 PDF）
+│   ├── SiteLink.cs         自己網站的連結：網頁隱藏、PDF 保留
+│   └── Publisher.cs        產出網頁、兩份 PDF 與投遞專用 PDF
 ├── Admin/                  本機後台（ASP.NET Core minimal API + 單頁編輯器）
 ├── Templates/              網頁版型與 A4 列印版型
+├── scripts/                履歷小幫手（helper.ps1）與它呼叫的腳本：解析、換樣式、後台、發布、掃描、第一次設定
 ├── tests/                  單元測試（xUnit），GitHub Actions 每次推送自動執行
 ├── input/                  放你的履歷與 style/ 範本（不會上傳）
 ├── data/                   私人資料（不會上傳）

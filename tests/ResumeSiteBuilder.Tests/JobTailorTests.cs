@@ -216,3 +216,37 @@ public class JobTailorDuplicateNameTests
         Assert.Equal(expected, r.Matched[0]);
     }
 }
+
+public class JobTailorGapTests
+{
+    [Theory]
+    [InlineData("職缺要求 PHP 開發(PHP/Laravel/Lumen) → 履歷上無 PHP 經驗，僅有 .NET 後端開發經驗")]
+    [InlineData("要求 AWS → 履歷沒有 AWS 經驗")]
+    [InlineData("要求 Docker → 未提及 Docker")]
+    [InlineData("要求 Go → 缺乏 Go 開發經驗")]
+    [InlineData("要求 React -> 僅有 Vue 經驗")]
+    public void 否定的說法算缺少(string line) => Assert.True(JobTailor.IsGap(line));
+
+    [Theory]
+    [InlineData("要求 Vue 3 → 「前台改版」用 Vue 3 重寫前台")]
+    [InlineData("要求高可用 → 「訂單系統」雙 11 零停機、無縫切換")]
+    [InlineData("要求無障礙網頁 → 「前台改版」符合無障礙規範")]
+    [InlineData("要求 Serverless → 「報表工具」使用無伺服器架構")]
+    [InlineData("要求有 on-call 經驗 → 「範例科技」建立 on-call 制度")]
+    public void 真的符合的不會被移走(string line) => Assert.False(JobTailor.IsGap(line));
+
+    [Fact]
+    public void 放錯的符合條件會移到缺少的()
+    {
+        var r = JobTailor.Build(TestData.ValidProfile(), new JobTailor.AiTailor
+        {
+            Projects = [new() { Id = "P0" }],
+            Matched = ["要求 C# → 「訂單系統翻寫」使用 C#", "職缺要求 PHP → 履歷上無 PHP 經驗，僅有 .NET 後端開發經驗"],
+            Gaps = ["職缺要求 Docker"],
+        });
+
+        Assert.Equal(["要求 C# → 「訂單系統翻寫」使用 C#"], r.Matched);
+        Assert.Equal(2, r.Gaps.Count);
+        Assert.Contains(r.Gaps, g => g.Contains("PHP"));
+    }
+}

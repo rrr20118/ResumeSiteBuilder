@@ -359,7 +359,7 @@
       warn,
       card('建議放進履歷的專案（依值得放的程度排序）', projCards, others),
       personal, exp, skills, apply,
-      h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
+      h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '履歷上的專案最多 ' + (meta.maxProjects || 5) + ' 個（公司 → 個人 → 原有的），超過的舊專案會移除。套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
   }
 
   function applySelected(sel) {
@@ -370,10 +370,18 @@
     const mine = (s.personal || []).filter(p => sel.personal.has(p.id)).map(clone);
     if (picked.length || mine.length) {
       // 順序：公司專案 → 個人專案 → 其他原有的（例如培訓專題）；同名的會被取代
-      const newNames = new Set(picked.concat(mine).map(p => p.name));
-      prof.projects = picked.concat(mine, (prof.projects || []).filter(p => !newNames.has(p.name)));
-      if (picked.length) done.push(picked.length + ' 個專案');
+      // 總數最多 meta.maxProjects 個（預設 5）：公司專案先讓位給個人專案，剩下的位置才留給原有的
+      const cap = meta.maxProjects || 5;
+      const company = picked.slice(0, Math.max(1, cap - mine.length));
+      const newNames = new Set(company.concat(mine).map(p => p.name));
+      const old = (prof.projects || []).filter(p => !newNames.has(p.name));
+      const all = company.concat(mine, old);
+      prof.projects = all.slice(0, cap);
+      const removed = all.slice(cap).filter(p => old.includes(p)).length;
+      if (company.length) done.push(company.length + ' 個專案');
       if (mine.length) done.push(mine.length + ' 個個人專案');
+      if (picked.length > company.length) done.push('（專案最多 ' + cap + ' 個，少放了 ' + (picked.length - company.length) + ' 個公司專案）');
+      if (removed) done.push('移除 ' + removed + ' 個舊專案（可在「版型・照片・輸出」的版本紀錄找回）');
     }
     if (sel.exp && s.experience && prof.experience[s.experience.index]) {
       prof.experience[s.experience.index].highlights = s.experience.suggested.slice();
