@@ -49,13 +49,10 @@ Write-Host "`n【3/4】建立桌面捷徑" -ForegroundColor Cyan
 $desk = [Environment]::GetFolderPath('Desktop')
 $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $ws = New-Object -ComObject WScript.Shell
+# 只建立一個捷徑：履歷小幫手（打字說要做什麼，所有功能都在裡面）
 $items = @(
-    @{ Name = '解析履歷';     Script = 'parse-resume.ps1';  Icon = 3 },
-    @{ Name = '履歷後台';     Script = 'admin.ps1';         Icon = 109 },
-    @{ Name = '發布履歷網站'; Script = 'publish-site.ps1';  Icon = 175 }
+    @{ Name = '履歷小幫手'; Script = 'helper.ps1'; Icon = 76 }
 )
-# 掃描工作成果需要「工作成果統計」工具（通常只在公司電腦）
-if (Test-Path (Join-Path $root '..\工作成果統計\report.js')) { $items += @{ Name = '更新履歷'; Script = 'update-resume.ps1'; Icon = 228 } }
 foreach ($it in $items) {
     $lnk = $ws.CreateShortcut((Join-Path $desk "$($it.Name).lnk"))
     $lnk.TargetPath = $ps
@@ -72,7 +69,7 @@ if ($LASTEXITCODE -ne 0) { Stop-Setup '編譯失敗，請看上面的訊息' }
 Write-Host '  ✔ 完成' -ForegroundColor Green
 
 Write-Host "`n全部設定好了！" -ForegroundColor Green
-Write-Host '  · 把履歷（PDF）放進 input 資料夾，雙擊「解析履歷」' -ForegroundColor Gray
-Write-Host '  · 雙擊「履歷後台」修改內容（手機掃 QR code 也能改）' -ForegroundColor Gray
-Write-Host '  · 改完按「儲存並發布」，再雙擊「發布履歷網站」更新 GitHub Pages' -ForegroundColor Gray
+Write-Host '  · 把履歷（PDF）放進 input 資料夾' -ForegroundColor Gray
+Write-Host '  · 雙擊桌面的「履歷小幫手」，打「我換了新履歷」' -ForegroundColor Gray
+Write-Host '  · 之後想做什麼都打給小幫手，例如「我要改履歷」「發布網站」' -ForegroundColor Gray
 Read-Host "`n按 Enter 關閉視窗"

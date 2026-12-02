@@ -1,0 +1,132 @@
+﻿# 履歷小幫手：直接打「我要做什麼」，就幫你執行對應的動作（不用記指令，不需要 AI）
+# 測試關鍵字比對：helper.ps1 -Test "我換了樣式","我要投職缺"
+param([string[]]$Test)
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+$Host.UI.RawUI.WindowTitle = '履歷小幫手'
+$ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+$hasWorkTool = Test-Path (Join-Path $root '..\工作成果統計\report.js')
+
+$actions = @(
+    @{ No = '1'; Name = '開後台改履歷';         Keys = '後台|修改|改履歷|編輯|手機|看一下|檢查';                Script = 'admin.ps1';         Wait = $false; Busy = $false }
+    @{ No = '2'; Name = '投遞職缺（專用 PDF）'; Keys = '投遞|職缺|應徵|面試|104|投履歷|投這';                  Script = 'admin.ps1';         Wait = $false; Busy = $false; Args = '-Tab tailor' }
+    @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析';                  Script = 'parse-resume.ps1';  Wait = $true;  Busy = $true }
+    @{ No = '4'; Name = '換樣式';               Keys = '樣式|版型|範本|風格|外觀|設計|style';                  Script = 'restyle.ps1';       Wait = $true;  Busy = $true }
+    @{ No = '5'; Name = '發布網站';             Keys = '發布|上線|網站|pages|github|公開';                     Script = 'publish-site.ps1';  Wait = $true;  Busy = $false }
+    @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1'; Wait = $true;  Busy = $true; NeedWorkTool = $true }
+)
+# 用文字比對時的優先順序（例如「更新履歷，並開後台給我檢查」要算更新工作成果，不是開後台）
+$matchOrder = '6', '2', '5', '4', '3', '1'
+# 「重新設計」要排在「換樣式」前面判斷
+$redesign = @{ No = '7'; Name = '重新設計版型（範本沒換）'; Keys = '重新設計|再設計|重做版型|重新做版型'; Script = 'restyle.ps1'; Wait = $true; Busy = $true; Args = '-Force' }
+
+function Find-Action([string]$text) {
+    $t = $text.Trim()
+    if ($t -eq '') { return $null }
+    if ($t -eq $redesign.No) { return $redesign }
+    foreach ($a in $actions) { if ($t -eq $a.No) { return $a } }
+    if ($t -match $redesign.Keys) { return $redesign }
+    foreach ($no in $matchOrder) { $a = $actions | Where-Object { $_.No -eq $no }; if ($t -match $a.Keys) { return $a } }
+    return $null
+}
+
+function Show-Menu {
+    Clear-Host
+    Write-Host ''
+    Write-Host '  ╭────────────────────────────╮' -ForegroundColor Cyan
+    Write-Host '  │   履歷小幫手 · 你想做什麼？│' -ForegroundColor Cyan
+    Write-Host '  ╰────────────────────────────╯' -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host '  直接打字就好，例如：「我要改履歷」「我換了樣式」「我要投這個職缺」' -ForegroundColor Gray
+    Write-Host '  也可以打數字：' -ForegroundColor Gray
+    Write-Host ''
+    Write-Host '   1  開後台改履歷          （電腦、手機都能改）'
+    Write-Host '   2  投遞職缺              （貼上 104 職缺說明，產生專用 PDF）'
+    Write-Host '   3  換新履歷              （先把新的 PDF 放進 input 資料夾）'
+    Write-Host '   4  換樣式                （先把參考範本放進 input\style 資料夾）'
+    Write-Host '   5  發布網站              （更新 GitHub Pages）'
+    if ($hasWorkTool) { Write-Host '   6  更新工作成果          （掃描這陣子做的專案，更新履歷）' }
+    else { Write-Host '   6  更新工作成果          （只能在公司電腦使用）' -ForegroundColor DarkGray }
+    Write-Host '   7  重新設計版型          （範本沒換，只是想讓 AI 再設計一次）'
+    Write-Host ''
+    Write-Host '   0  離開' -ForegroundColor DarkGray
+    Write-Host ''
+}
+
+function Confirm-Step([string]$question) {
+    $ans = (Read-Host "  $question (Y/n)").Trim().ToLower()
+    return $ans -eq '' -or $ans -eq 'y' -or $ans -eq 'yes' -or $ans -eq '好' -or $ans -eq '是'
+}
+
+if ($Test) { foreach ($x in $Test) { $a = Find-Action $x; Write-Output ('{0} → {1}' -f $x, $(if ($a) { $a.Name } else { '（看不懂）' })) }; exit 0 }
+
+while ($true) {
+    Show-Menu
+    $text = Read-Host '  請輸入'
+    if ($text.Trim() -match '^(0|q|exit|離開|結束|關閉|掰|bye)$') { break }
+
+    $a = Find-Action $text
+    if (-not $a) {
+        Write-Host "`n  看不懂「$text」，可以換個說法，或直接打數字 1～7。" -ForegroundColor Yellow
+        Read-Host "`n  按 Enter 回到選單"
+        continue
+    }
+    Write-Host "`n  ➜ $($a.Name)" -ForegroundColor Green
+
+    # 前置檢查
+    if ($a.NeedWorkTool -and -not $hasWorkTool) {
+        Write-Host '  這台電腦沒有「工作成果統計」工具，只能在公司電腦使用。' -ForegroundColor Yellow
+        Read-Host "`n  按 Enter 回到選單"
+        continue
+    }
+    if ($a.Busy -and (Get-Process ResumeSiteBuilder -ErrorAction SilentlyContinue)) {
+        Write-Host '  後台還開著，請先關掉「履歷後台」那個黑色視窗，再試一次。' -ForegroundColor Yellow
+        Read-Host "`n  按 Enter 回到選單"
+        continue
+    }
+    if ($a.Script -eq 'parse-resume.ps1') {
+        $resumes = @(Get-ChildItem 'input' -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.pdf', '.md', '.txt' })
+        $pdfs = @($resumes | Where-Object { $_.Extension -eq '.pdf' })
+        if ($resumes.Count -eq 0) {
+            Write-Host '  input 資料夾裡沒有履歷。已幫你打開資料夾，把新的 PDF 放進去再試一次。' -ForegroundColor Yellow
+            Start-Process explorer.exe (Join-Path $root 'input')
+            Read-Host "`n  按 Enter 回到選單"
+            continue
+        }
+        if ($pdfs.Count -gt 1) {
+            Write-Host "  input 資料夾裡有 $($pdfs.Count) 個 PDF：$($pdfs.Name -join '、')" -ForegroundColor Yellow
+            Write-Host '  請只留下新的那一個（舊的刪掉或移走）。已幫你打開資料夾。' -ForegroundColor Yellow
+            Start-Process explorer.exe (Join-Path $root 'input')
+            Read-Host "`n  按 Enter 回到選單"
+            continue
+        }
+        $file = if ($pdfs.Count -eq 1) { $pdfs[0].Name } else { $resumes[0].Name }
+        Write-Host "  要解析的履歷：$file"
+        Write-Host '  注意：會用這份履歷重新產生內容，之前在後台改過的地方會被取代（舊版會自動備份）。' -ForegroundColor Yellow
+        if (-not (Confirm-Step '確定要繼續嗎？')) { continue }
+    }
+    if ($a.Script -eq 'restyle.ps1' -and -not $a.Args) {
+        $styleFiles = @(if (Test-Path 'input\style') { Get-ChildItem 'input\style' -Recurse -File | Where-Object { -not $_.Name.StartsWith('.') } })
+        if ($styleFiles.Count -eq 0) {
+            Write-Host '  input\style 資料夾是空的。已幫你打開資料夾，把參考範本（網頁 HTML 或截圖）放進去再試一次。' -ForegroundColor Yellow
+            New-Item -ItemType Directory -Force (Join-Path $root 'input\style') | Out-Null
+            Start-Process explorer.exe (Join-Path $root 'input\style')
+            Read-Host "`n  按 Enter 回到選單"
+            continue
+        }
+        Write-Host "  參考範本：$($styleFiles.Name -join '、')（履歷內容不會變，後台改過的地方會保留）"
+    }
+
+    # 在新視窗執行；需要等的就等它結束再回到選單
+    $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$root\scripts\$($a.Script)`""
+    if ($a.Args) { $argList += " $($a.Args)" }
+    if ($a.Wait) {
+        Write-Host '  已在新視窗執行，完成後關掉那個視窗就會回到這裡…' -ForegroundColor Gray
+        Start-Process $ps -ArgumentList $argList -WorkingDirectory $root -Wait
+    } else {
+        Start-Process $ps -ArgumentList $argList -WorkingDirectory $root
+        Write-Host '  已在新視窗開啟後台，瀏覽器會自動打開。改完後關掉那個黑色視窗就會停止後台。' -ForegroundColor Gray
+        Start-Sleep -Seconds 2
+    }
+}
