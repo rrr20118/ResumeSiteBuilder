@@ -1,3 +1,9 @@
 # Windows 腳本固定用 CRLF（從 GitHub 下載 ZIP 時也正確）
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Docker 在 Linux 裡讀這些檔案，一律用 LF 換行（Windows 的 CRLF 可能讓 .dockerignore 的排除規則失效）
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+docker-compose.yml text eol=lf
+*.yml text eol=lf
