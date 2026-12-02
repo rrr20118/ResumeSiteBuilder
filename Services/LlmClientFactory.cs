@@ -55,7 +55,7 @@ public static class LlmClientFactory
                 }
                 var asOpenAi = new OllamaSettings
                 {
-                    BaseUrl = g.BaseUrl, Model = g.Model, MaxTokens = g.MaxTokens, ApiStyle = "openai", ApiKeyEnv = envName,
+                    BaseUrl = g.BaseUrl, Model = g.Model, MaxTokens = g.MaxTokens, ApiStyle = "openai", ApiKeyEnv = envName, FallbackModels = g.FallbackModels ?? new(),
                 };
                 return new OllamaClient(asOpenAi, openAiStyle: true, key.Trim(), timeout, $"Gemini ({g.Model})");
             }

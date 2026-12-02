@@ -105,6 +105,8 @@ public sealed class GeminiSettings
     /// <summary>Gemini 是思考型模型，思考 token 也算在輸出額度內，所以給大一點</summary>
     public int MaxTokens { get; set; } = 16384;
     public string ApiKeyEnv { get; set; } = "GEMINI_API_KEY";
+    /// <summary>主模型忙碌（HTTP 503）或被淘汰（404）時，依序改用的備用模型</summary>
+    public List<string> FallbackModels { get; set; } = ["gemini-3.5-flash-lite", "gemini-flash-latest"];
 }
 
 public sealed class ClaudeSettings
@@ -128,6 +130,8 @@ public sealed class OllamaSettings
     public int TimeoutSeconds { get; set; } = 1800;
     /// <summary>OpenAI 相容端點若需要金鑰，從此環境變數讀取（可留空）</summary>
     public string ApiKeyEnv { get; set; } = "OPENAI_API_KEY";
+    /// <summary>主模型忙碌或淘汰時依序改用的備用模型（OpenAI 相容模式）</summary>
+    public List<string> FallbackModels { get; set; } = new();
 }
 
 public sealed class PathSettings

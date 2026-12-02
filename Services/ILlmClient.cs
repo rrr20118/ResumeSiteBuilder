@@ -26,7 +26,12 @@ public interface ILlmClient
 }
 
 /// <summary>推論服務呼叫失敗（網路、授權、速率限制…）。這類錯誤不屬於格式問題，不會觸發自我修正重試。</summary>
-public sealed class LlmException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class LlmException(string message, Exception? inner = null, int? statusCode = null) : Exception(message, inner)
+{
+    /// <summary>HTTP 狀態碼（有的話）；用來判斷是不是「伺服器忙碌」這類可以換模型再試的錯誤</summary>
+    public int? StatusCode { get; } = statusCode;
+    public bool IsOverloaded => StatusCode is 429 or 500 or 502 or 503 or 504 or 529;
+}
 
 /// <summary>設定不完整（例如缺少 API Key）。</summary>
 public sealed class LlmConfigurationException(string message) : Exception(message);

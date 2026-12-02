@@ -157,6 +157,7 @@ public sealed class OllamaClient : ILlmClient, IDisposable
     }
 
     private double firstTokenAt;
+    private int _modelIndex;
 
     private async Task<LlmResponse> CompleteOpenAiAsync(string systemPrompt, IReadOnlyList<ChatMessage> messages, LlmRequestOptions? options, CancellationToken ct)
     {
@@ -172,21 +173,37 @@ public sealed class OllamaClient : ILlmClient, IDisposable
             else msgs.Add(new { role = m.Role, content = m.Content });
         }
 
-        var payload = new Dictionary<string, object?>
+        // 主模型忙碌（重試後仍 429/5xx）或已淘汰（404）時，依序改用備用模型；換成功後這次執行都沿用
+        var models = new[] { _settings.Model }.Concat(_settings.FallbackModels ?? []).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().ToList();
+        string body;
+        while (true)
         {
-            ["model"] = _settings.Model,
-            ["messages"] = msgs,
-            ["temperature"] = (options?.JsonOutput ?? true) ? 0 : 0.4,
-            ["max_tokens"] = options?.MaxTokens ?? _settings.MaxTokens,
-            ["stream"] = false,
-        };
-
-        var body = await LlmHttp.PostJsonAsync(_http, "chat/completions", payload, _label ?? "OpenAI 相容端點", status => status switch
-        {
-            401 => $"端點需要金鑰，請設定環境變數 {_settings.ApiKeyEnv}。",
-            404 => "找不到端點或模型：請確認 appsettings.json 裡的 Model 名稱（雲端服務會淘汰舊型號）；自架端點的 BaseUrl 通常需要包含 /v1。",
-            _ => null,
-        }, options?.Timeout ?? _defaultTimeout, ct);
+            var model = models[Math.Min(_modelIndex, models.Count - 1)];
+            var payload = new Dictionary<string, object?>
+            {
+                ["model"] = model,
+                ["messages"] = msgs,
+                ["temperature"] = (options?.JsonOutput ?? true) ? 0 : 0.4,
+                ["max_tokens"] = options?.MaxTokens ?? _settings.MaxTokens,
+                ["stream"] = false,
+            };
+            try
+            {
+                body = await LlmHttp.PostJsonAsync(_http, "chat/completions", payload, _label is null ? "OpenAI 相容端點" : $"{_label.Split(' ')[0]} ({model})", status => status switch
+                {
+                    401 => $"端點需要金鑰，請設定環境變數 {_settings.ApiKeyEnv}。",
+                    404 => "找不到端點或模型：請確認 appsettings.json 裡的 Model 名稱（雲端服務會淘汰舊型號）；自架端點的 BaseUrl 通常需要包含 /v1。",
+                    503 or 529 => "服務暫時忙碌，通常幾分鐘後就會恢復，請稍後再執行一次。",
+                    _ => null,
+                }, options?.Timeout ?? _defaultTimeout, ct);
+                break;
+            }
+            catch (LlmException ex) when ((ex.IsOverloaded || ex.StatusCode == 404) && _modelIndex < models.Count - 1)
+            {
+                _modelIndex++;
+                ConsoleUi.Warn($"{model} {(ex.StatusCode == 404 ? "無法使用" : "目前太忙")}，改用備用模型 {models[_modelIndex]}");
+            }
+        }
 
         using var doc = JsonDocument.Parse(body);
         var root = doc.RootElement;

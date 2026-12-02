@@ -7,7 +7,7 @@ namespace ResumeSiteBuilder.Services;
 internal static class LlmHttp
 {
     private static readonly HashSet<int> TransientStatus = [408, 429, 500, 502, 503, 504, 529];
-    private const int MaxTransientRetries = 2;
+    private const int MaxTransientRetries = 4;
 
     /// <summary>HttpClient 本身不設逾時（Infinite），由這裡依每次呼叫的 timeout 控制，讓「解析」與「設計版型」可用不同上限。</summary>
     public static HttpClient CreateHttpClient(string baseUrl) => new()
@@ -55,7 +55,7 @@ internal static class LlmHttp
             if (TransientStatus.Contains(status) && attempt < MaxTransientRetries)
             {
                 var wait = retryAfter ?? Backoff(attempt);
-                if (wait > TimeSpan.FromSeconds(30)) wait = TimeSpan.FromSeconds(30);
+                if (wait > TimeSpan.FromSeconds(60)) wait = TimeSpan.FromSeconds(60);
                 ConsoleUi.Dim($"{providerName} 暫時無法服務（HTTP {status}），{wait.TotalSeconds:0} 秒後重試…");
                 await Task.Delay(wait, ct);
                 continue;
@@ -63,11 +63,12 @@ internal static class LlmHttp
 
             var detail = ExtractErrorMessage(body);
             var hint = hintForStatus?.Invoke(status);
-            throw new LlmException($"{providerName} 回傳 HTTP {status}{(detail is null ? "" : $"：{detail}")}{(hint is null ? "" : $"\n    → {hint}")}");
+            throw new LlmException($"{providerName} 回傳 HTTP {status}{(detail is null ? "" : $"：{detail}")}{(hint is null ? "" : $"\n    → {hint}")}", null, status);
         }
     }
 
-    private static TimeSpan Backoff(int attempt) => TimeSpan.FromSeconds(attempt == 0 ? 2 : 6);
+    // 雲端「伺服器忙碌」通常要幾十秒才恢復：3 → 8 → 20 → 40 秒（共約 1 分多鐘）
+    private static TimeSpan Backoff(int attempt) => TimeSpan.FromSeconds(attempt switch { 0 => 3, 1 => 8, 2 => 20, _ => 40 });
 
     /// <summary>相容 Anthropic / OpenAI（{"error":{"message":..}}）與 Ollama（{"error":".."}）的錯誤格式。</summary>
     private static string? ExtractErrorMessage(string body)
