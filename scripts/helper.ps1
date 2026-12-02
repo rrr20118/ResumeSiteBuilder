@@ -11,7 +11,7 @@ $hasWorkTool = Test-Path (Join-Path $root '..\工作成果統計\report.js')
 $actions = @(
     @{ No = '1'; Name = '開後台改履歷';         Keys = '後台|修改|改履歷|編輯|手機|看一下|檢查';                Script = 'admin.ps1';         Busy = $false }
     @{ No = '2'; Name = '投遞職缺（專用 PDF）'; Keys = '投遞|職缺|應徵|面試|104|投履歷|投這';                  Script = 'admin.ps1';         Busy = $false; Args = '-Tab tailor' }
-    @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析';                  Script = 'parse-resume.ps1';   Busy = $true }
+    @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析|匯入|導入|讀取|放好|放進去|上傳.{0,2}(履歷|PDF)|PDF';                  Script = 'parse-resume.ps1';   Busy = $true }
     @{ No = '4'; Name = '換樣式';               Keys = '樣式|版型|範本|風格|外觀|設計|style';                  Script = 'restyle.ps1';        Busy = $true }
     @{ No = '5'; Name = '發布網站';             Keys = '發布|上線|網站|pages|github|公開';                     Script = 'publish-site.ps1';   Busy = $false }
     @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1';  Busy = $true; NeedWorkTool = $true }
@@ -38,7 +38,7 @@ function Show-Menu {
     Write-Host '  │   履歷小幫手 · 你想做什麼？│' -ForegroundColor Cyan
     Write-Host '  ╰────────────────────────────╯' -ForegroundColor Cyan
     Write-Host ''
-    Write-Host '  直接打字就好，例如：「我要改履歷」「我換了樣式」「我要投這個職缺」' -ForegroundColor Gray
+    Write-Host '  直接打字就好，例如：「PDF 放好了，幫我匯入」「我換了樣式」「我要投這個職缺」' -ForegroundColor Gray
     Write-Host '  也可以打數字：' -ForegroundColor Gray
     Write-Host ''
     Write-Host '   1  開後台改履歷          （電腦、手機都能改）'

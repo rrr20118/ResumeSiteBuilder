@@ -298,6 +298,12 @@ public sealed class JobTailor(AppSettings settings)
         File.WriteAllText(Path.Combine(Dir(store), "last.json"), JsonSerializer.Serialize(r, ResumeJson.WriteOptions), new UTF8Encoding(false));
     }
 
+    public static void ClearLast(ProfileStore store)
+    {
+        var path = Path.Combine(Dir(store), "last.json");
+        if (File.Exists(path)) File.Delete(path);
+    }
+
     /// <summary>已產生的專用 PDF（新的在前）</summary>
     public static List<object> ListPdfs(ProfileStore store)
     {

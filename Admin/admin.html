@@ -438,6 +438,19 @@
     finally { analyzing = false; if (currentTab === 'tailor') { renderTailor(); refreshPreview(); } }
   }
 
+  // 清空：換下一個職缺時用。已產生的 PDF 不會被刪掉
+  async function clearTailor() {
+    if (!confirm('清空公司、職缺名稱、職缺說明和分析結果？（已產生的 PDF 會保留）')) return;
+    try {
+      const r = await api('/api/tailor', { method: 'DELETE' });
+      if (!r.ok) { setStatus('清空失敗', true); return; }
+      jd.company = ''; jd.title = ''; jd.text = '';
+      tailor.last = null; tailorSel = null;
+      renderTailor(); refreshPreview();
+      setStatus('已清空，可以貼上下一個職缺');
+    } catch (e) { if (e.message !== '401') setStatus('清空失敗：' + e.message, true); }
+  }
+
   async function makeTailoredPdf() {
     if (!tailorSel.projects.some(x => x.on)) { alert('至少要勾選 1 個專案。'); return; }
     makingPdf = true; renderTailor(); setStatus('產生投遞專用 PDF 中…');
@@ -473,8 +486,11 @@
       h('p', { class: 'mb-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800' }, '🔒 AI 只能挑選和排序，不能新增經歷；只有個人簡介可以改寫，而且數字必須來自原本的履歷。專用版不會改到主履歷，也不會發布到網站。'),
       h('div', { class: 'flex flex-col gap-x-3 sm:flex-row' }, input('company', '公司', '例如：範例科技'), input('title', '職缺名稱', '例如：前端工程師')),
       h('div', { class: 'mb-3' }, h('label', { class: 'mb-1 block text-sm font-medium text-slate-600' }, '職缺說明'), area),
-      h('button', { class: 'w-full rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: analyzing || null, onclick: runTailor },
-        analyzing ? '分析中…（約 30 秒）' : tailor.last ? '🔄 重新分析' : '🎯 分析職缺'));
+      h('div', { class: 'flex gap-2' },
+        h('button', { class: 'flex-1 rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: analyzing || null, onclick: runTailor },
+          analyzing ? '分析中…（約 30 秒）' : tailor.last ? '🔄 重新分析' : '🎯 分析職缺'),
+        h('button', { class: 'shrink-0 rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-semibold text-slate-600 active:bg-slate-100 disabled:opacity-50',
+          disabled: analyzing || null, onclick: clearTailor }, '🧹 清空')));
 
     const pdfList = (tailor.pdfs || []).length ? card('已產生的投遞專用 PDF',
       tailor.pdfs.map(f => h('div', { class: 'flex items-center gap-2 border-b border-slate-100 py-2 text-sm last:border-0' },

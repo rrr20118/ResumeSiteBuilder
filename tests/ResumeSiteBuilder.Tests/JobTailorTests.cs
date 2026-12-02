@@ -250,3 +250,39 @@ public class JobTailorGapTests
         Assert.Contains(r.Gaps, g => g.Contains("PHP"));
     }
 }
+
+public class DetectTechTests
+{
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ResumeSiteBuilder.csproj"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("找不到專案根目錄");
+    }
+
+    [Fact]
+    public void 偵測得到直接用HTTP呼叫的LLM_以及測試與CI()
+    {
+        var tech = WorkScanner.DetectTech(RepoRoot());
+
+        foreach (var t in new[] { "Gemini API", "Claude API", "Ollama", "Prompt 設計", "GitHub Actions", "xUnit", ".NET 8", "ASP.NET Core", "PdfPig" })
+            Assert.Contains(t, tech);
+        Assert.DoesNotContain("Microsoft.NET.Test.Sdk", tech);   // 測試用套件不算技術
+        Assert.True(tech.IndexOf("Gemini API") < tech.IndexOf("PdfPig"));   // 重要的排前面
+    }
+
+    [Fact]
+    public void 沒有串接LLM的專案不會被誤判()
+    {
+        var dir = Directory.CreateTempSubdirectory("rsb-tech-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "App.csproj"),
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>");
+            File.WriteAllText(Path.Combine(dir.FullName, "Program.cs"), "Console.WriteLine(\"hello\");");
+            var tech = WorkScanner.DetectTech(dir.FullName);
+            Assert.Equal([".NET 8"], tech);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+}

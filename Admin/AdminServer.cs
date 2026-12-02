@@ -165,6 +165,12 @@ public static class AdminServer
 
         // ── 投遞專用：貼上職缺說明 → AI 挑選、排序既有內容 → 產生這個職缺專用的 PDF（存在 data/，不會發布）──
         app.MapGet("/api/tailor", () => Results.Json(new { last = JobTailor.LoadLast(store), pdfs = JobTailor.ListPdfs(store) }, Json));
+        // 清空：只刪掉上一次的分析結果（貼過的職缺說明），已產生的 PDF 保留
+        app.MapDelete("/api/tailor", () =>
+        {
+            JobTailor.ClearLast(store);
+            return Results.Json(new { ok = true }, Json);
+        });
         var tailorLock = new SemaphoreSlim(1, 1);
         app.MapPost("/api/tailor", async (HttpContext ctx) =>
         {

@@ -242,12 +242,14 @@ public sealed class WorkScanner(AppSettings settings, string root)
            技術清單是「整個專案用到的技術」，不代表本人做過：不可寫「導入 / 實作 / 建置 某技術」，除非原履歷已經這樣寫。
         5-1. techStack 只能從該專案統計的技術清單中挑，3–6 項。
         6. experienceHighlights 改寫目前任職公司的成果，用統計中的總數（專案數、新增與修改頁面數），保留原履歷中仍然正確的重點。
-        7. skillAdditions 只放「統計中有、但目前技能清單沒有」的技術；沒有就給空陣列。
+        7. skillAdditions 只放「統計或個人專案的技術清單中有、但目前技能清單沒有」的技術；沒有就給空陣列。
+           LLM 相關（Gemini API、Claude API、Ollama、Prompt 設計）請放在名為「AI 應用」的分類。
         8. personal：每個【個人專案】都要輸出一筆，id 用提供的 S 編號；沒有個人專案就給空陣列。
            個人專案是業餘作品、不屬於任何公司：不可寫進 experienceHighlights，也不可計入公司的專案數。
            這些專案是與 AI 協作開發的，要誠實呈現：寫本人負責的需求規劃、架構與安全設計、驗證與整合，
            不可暗示所有程式碼都由本人獨立撰寫。不可寫行數、檔案數、commit 數；功能只能來自提供的 README 重點，
-           techStack 只能從提供的技術清單與 README 中挑，3–6 項。
+           techStack 只能從提供的技術清單與 README 中挑，3–6 項；技術清單前面的（例如 LLM API、Prompt 設計、測試、CI）優先。
+           如果技術清單有 LLM API，成果要有一條寫出 LLM 串接與防止 AI 亂編的設計（結構化輸出、驗證重試、數字檢查等，以 README 為準）。
         """;
 
     public async Task<WorkSuggestions> SuggestAsync(ILlmClient client, ResumeProfile profile, WorkStats stats, List<WorkGroup> groups,
@@ -442,7 +444,8 @@ public sealed class WorkScanner(AppSettings settings, string root)
 
         // 技能：只保留真的是新的技術
         var existing = profile.SkillCategories.SelectMany(c => c.Skills).Select(Canon).ToHashSet();
-        var allTech = groups.SelectMany(g => g.Tech).Select(Canon).ToHashSet();
+        // 個人專案偵測到的技術（例如 Gemini API）也算數：那是你真的用過的
+        var allTech = groups.SelectMany(g => g.Tech).Concat(personal.SelectMany(p => p.Tech)).Select(Canon).ToHashSet();
         foreach (var c in r.SkillAdditions ?? new())
         {
             c.Normalize();
@@ -486,12 +489,51 @@ public sealed class WorkScanner(AppSettings settings, string root)
         return list;
     }
 
-    private static List<string> DetectTech(string dir)
+    // 直接用 HTTP 呼叫的服務（沒有套件可以偵測），看程式碼裡連到哪裡
+    private static readonly (string Tech, Regex Pattern)[] ServiceSignals =
+    [
+        ("Gemini API", new(@"generativelanguage\.googleapis\.com", RegexOptions.IgnoreCase)),
+        ("Claude API", new(@"api\.anthropic\.com", RegexOptions.IgnoreCase)),
+        ("OpenAI 相容 API", new(@"/chat/completions|api\.openai\.com", RegexOptions.IgnoreCase)),
+        ("Ollama", new(@"/api/chat\b|localhost:11434", RegexOptions.IgnoreCase)),
+    ];
+
+    /// <summary>
+    /// 從專案檔、套件與程式碼判斷用了哪些技術。
+    /// 重要的放前面（LLM、CI、測試），因為履歷上的技術標籤只會取前幾個。
+    /// </summary>
+    public static List<string> DetectTech(string dir)
     {
+        var important = new List<string>();
+        var code = Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(dir, "*.js", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(dir, "*.py", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(dir, "appsettings*.json", SearchOption.TopDirectoryOnly))
+            .Where(f => !Regex.IsMatch(f, @"[\\/](bin|obj|node_modules|\.git|data|output|input)[\\/]", RegexOptions.IgnoreCase))
+            .Take(400).ToList();
+        var texts = code.Select(f => { try { return File.ReadAllText(f); } catch (IOException) { return ""; } }).ToList();
+        foreach (var (name, pattern) in ServiceSignals)
+            if (texts.Any(t => pattern.IsMatch(t))) important.Add(name);
+        // 有串接 LLM、而且程式裡有寫給模型的指示（system prompt），就是有做 Prompt 設計
+        if (important.Count > 0 && texts.Any(t => Regex.IsMatch(t, @"system\s*prompt|SystemPrompt|""role""\s*:\s*""system""", RegexOptions.IgnoreCase)))
+            important.Add("Prompt 設計");
+        if (Directory.Exists(Path.Combine(dir, ".github", "workflows"))
+            && Directory.EnumerateFiles(Path.Combine(dir, ".github", "workflows"), "*.y*ml").Any())
+            important.Add("GitHub Actions");
+
         var tech = new List<string>();
-        foreach (var proj in Directory.EnumerateFiles(dir, "*.csproj", SearchOption.TopDirectoryOnly).Take(3))
+        foreach (var proj in Directory.EnumerateFiles(dir, "*.csproj", SearchOption.AllDirectories)
+                     .Where(f => !Regex.IsMatch(f, @"[\\/](bin|obj)[\\/]", RegexOptions.IgnoreCase)).Take(5))
         {
             var xml = File.ReadAllText(proj);
+            // 測試專案只記測試框架，不把測試用套件（Test.Sdk 之類）列成技術
+            if (Regex.IsMatch(xml, @"<IsTestProject>\s*true", RegexOptions.IgnoreCase) || Regex.IsMatch(xml, @"Include=""xunit""", RegexOptions.IgnoreCase))
+            {
+                if (Regex.IsMatch(xml, @"Include=""xunit""", RegexOptions.IgnoreCase)) important.Add("xUnit");
+                else if (Regex.IsMatch(xml, @"Include=""NUnit""", RegexOptions.IgnoreCase)) important.Add("NUnit");
+                else if (Regex.IsMatch(xml, @"Include=""MSTest", RegexOptions.IgnoreCase)) important.Add("MSTest");
+                continue;
+            }
             var m = Regex.Match(xml, @"<TargetFramework>\s*net(\d+)\.\d+", RegexOptions.IgnoreCase);
             if (m.Success) tech.Add($".NET {m.Groups[1].Value}");
             if (Regex.IsMatch(xml, @"FrameworkReference\s+Include=""Microsoft\.AspNetCore\.App""", RegexOptions.IgnoreCase)) tech.Add("ASP.NET Core");
@@ -509,7 +551,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
             }
             catch (JsonException) { }
         }
-        return tech.Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
+        return important.Concat(tech).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
     }
 
     /// <summary>README 的標題與條列重點（略過程式碼區塊與表格），最多約 2500 字</summary>
