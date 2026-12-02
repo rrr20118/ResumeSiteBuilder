@@ -111,11 +111,16 @@ try
         foreach (var g in groups) ConsoleUi.Dim($"{g.Id}  {g.Score,6:0.0} 分  {g.PublicName}｜{g.Summary}");
 
         ConsoleUi.Step(2, 3, "AI 挑選值得放的專案並撰寫條目（只送匿名名稱與統計數字）");
-        var suggestions = await scanner.SuggestAsync(Llm(), current, stats, groups, cts.Token);
+        var gatherWarnings = new List<string>();
+        var personal = scanner.GatherPersonal(gatherWarnings);
+        foreach (var p in personal) ConsoleUi.Dim($"{p.Id}  個人專案  {p.Setting.Name}｜{(p.Period == "" ? "期間未知" : p.Period)}｜不計入公司經歷");
+        var suggestions = await scanner.SuggestAsync(Llm(), current, stats, groups, personal, cts.Token);
+        suggestions.Warnings.InsertRange(0, gatherWarnings);
 
         ConsoleUi.Step(3, 3, "儲存建議");
         WorkScanner.Save(store, suggestions);
         foreach (var p in suggestions.Projects) ConsoleUi.Ok($"{p.Project.Name}（{p.Project.Period}）— {p.Reason}");
+        foreach (var p in suggestions.Personal) ConsoleUi.Ok($"[個人專案] {p.Project.Name}（{p.Project.Period}）— {p.Reason}");
         if (suggestions.Experience is not null) ConsoleUi.Info($"經歷「{suggestions.Experience.Company}」：建議 {suggestions.Experience.Suggested.Count} 項成果");
         foreach (var c in suggestions.Skills) ConsoleUi.Info($"技能「{c.Category}」新增：{string.Join("、", c.Skills)}");
         foreach (var w in suggestions.Warnings) ConsoleUi.Warn(w);

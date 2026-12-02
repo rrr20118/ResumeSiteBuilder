@@ -313,11 +313,11 @@
     if (!suggestions) { fill(ed, intro); return; }
 
     const s = suggestions;
-    const sel = { projects: new Set(s.projects.map(p => p.id)), exp: !!s.experience, skills: new Set(s.skills.map((_, i) => i)) };
+    const sel = { projects: new Set(s.projects.map(p => p.id)), personal: new Set((s.personal || []).map(p => p.id)), exp: !!s.experience, skills: new Set(s.skills.map((_, i) => i)) };
     const names = new Set((state.profile.projects || []).map(p => p.name));
 
-    const projCards = s.projects.map((p, i) => h('label', { class: 'mb-3 flex gap-3 rounded-xl border border-slate-200 p-3' },
-      check(true, on => on ? sel.projects.add(p.id) : sel.projects.delete(p.id)),
+    const projCard = (p, i, set) => h('label', { class: 'mb-3 flex gap-3 rounded-xl border border-slate-200 p-3' },
+      check(true, on => on ? set.add(p.id) : set.delete(p.id)),
       h('div', { class: 'min-w-0 flex-1' },
         h('p', { class: 'font-semibold' }, (i + 1) + '. ' + p.project.name, h('span', { class: 'ml-2 text-xs font-normal text-slate-500' }, p.project.period)),
         h('p', { class: 'mt-1 text-sm text-indigo-700' }, '💡 ' + p.reason),
@@ -325,7 +325,11 @@
         h('p', { class: 'mt-2 text-sm text-slate-700' }, p.project.background),
         h('ul', { class: 'mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600' }, (p.project.achievements || []).map(a => h('li', null, a))),
         h('p', { class: 'mt-1 text-xs text-slate-500' }, '技術：' + (p.project.techStack || []).join('、')),
-        names.has(p.project.name) ? h('p', { class: 'mt-1 text-xs text-amber-700' }, '履歷已有同名專案，套用時會取代') : null)));
+        names.has(p.project.name) ? h('p', { class: 'mt-1 text-xs text-amber-700' }, '履歷已有同名專案，套用時會取代') : null));
+    const projCards = s.projects.map((p, i) => projCard(p, i, sel.projects));
+    const personal = (s.personal || []).length ? card('個人專案（不計入公司經歷）',
+      h('p', { class: 'mb-3 text-xs text-slate-500' }, '業餘作品，會排在公司專案之後。內容已標示為 AI 協作開發，面試時請準備好說明你負責的部分。'),
+      s.personal.map((p, i) => projCard(p, i, sel.personal))) : null;
     const others = s.others && s.others.length ? h('details', { class: 'text-sm' },
       h('summary', { class: 'cursor-pointer text-slate-500' }, '其他 ' + s.others.length + ' 個專案（AI 判斷較不需要放）'),
       h('ul', { class: 'mt-2 space-y-1 text-xs text-slate-500' }, s.others.map(o => h('li', null, o.name + '｜' + o.stats)))) : null;
@@ -351,18 +355,22 @@
       h('p', { class: 'mb-3 text-xs text-slate-500' }, '產生於 ' + new Date(s.generatedAt).toLocaleString() + '｜' + s.source + '｜統計：' + s.totals.projects + ' 個 repo、新增 ' + s.totals.newPages + ' 頁、修改 ' + s.totals.modifiedPages + ' 頁'),
       warn,
       card('建議放進履歷的專案（依值得放的程度排序）', projCards, others),
-      exp, skills, apply,
+      personal, exp, skills, apply,
       h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
   }
 
   function applySelected(sel) {
     const s = suggestions, prof = state.profile;
     const done = [];
-    const picked = s.projects.filter(p => sel.projects.has(p.id)).map(p => JSON.parse(JSON.stringify(p.project)));
-    if (picked.length) {
-      const pickedNames = new Set(picked.map(p => p.name));
-      prof.projects = picked.concat((prof.projects || []).filter(p => !pickedNames.has(p.name)));   // 工作專案排前面，其他（例如培訓專題）保留在後面
-      done.push(picked.length + ' 個專案');
+    const clone = p => JSON.parse(JSON.stringify(p.project));
+    const picked = s.projects.filter(p => sel.projects.has(p.id)).map(clone);
+    const mine = (s.personal || []).filter(p => sel.personal.has(p.id)).map(clone);
+    if (picked.length || mine.length) {
+      // 順序：公司專案 → 個人專案 → 其他原有的（例如培訓專題）；同名的會被取代
+      const newNames = new Set(picked.concat(mine).map(p => p.name));
+      prof.projects = picked.concat(mine, (prof.projects || []).filter(p => !newNames.has(p.name)));
+      if (picked.length) done.push(picked.length + ' 個專案');
+      if (mine.length) done.push(mine.length + ' 個個人專案');
     }
     if (sel.exp && s.experience && prof.experience[s.experience.index]) {
       prof.experience[s.experience.index].highlights = s.experience.suggested.slice();

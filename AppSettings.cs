@@ -215,6 +215,8 @@ public sealed class WorkSettings
     public bool GroupByFolder { get; set; } = true;
     /// <summary>最後一筆 commit 在幾天內，期間就寫「仍在進行」</summary>
     public int OngoingDays { get; set; } = 14;
+    /// <summary>個人專案（不屬於公司、不計入公司經歷）：從 git 紀錄、專案檔與 README 整理事實，由 AI 寫成條目</summary>
+    public List<PersonalProjectSetting> PersonalProjects { get; set; } = [new() { Path = ".", Name = "AI 履歷網站生成器（ResumeSiteBuilder）" }];
 }
 
 /// <summary>自己的網站：網頁版隱藏連到自己的連結，PDF 保留並標成 SelfLinkLabel（沒寫就自動補上）。</summary>
@@ -223,4 +225,16 @@ public sealed class SiteSettings
     /// <summary>網站網址，例如自訂網域 https://example.dev/。留空則從「發布履歷網站」記住的 GitHub Pages repo 推算</summary>
     public string PublicUrl { get; set; } = "";
     public string SelfLinkLabel { get; set; } = "個人網站";
+}
+
+public sealed class PersonalProjectSetting
+{
+    /// <summary>專案資料夾（相對於本專案根目錄，"." = 本專案）</summary>
+    public string Path { get; set; } = ".";
+    /// <summary>履歷上的專案名稱</summary>
+    public string Name { get; set; } = "";
+    /// <summary>擔任角色；AI 協作開發的專案請誠實標示</summary>
+    public string Role { get; set; } = "個人專案（AI 協作開發）";
+    /// <summary>公開的專案連結（私人 repo 請留空，別人點了會看到 404）</summary>
+    public string Link { get; set; } = "";
 }

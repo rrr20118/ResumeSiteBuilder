@@ -78,6 +78,8 @@ public sealed class WorkSuggestions
     public string Source { get; set; } = "";
     public WorkTotals Totals { get; set; } = new();
     public List<ProjectSuggestion> Projects { get; set; } = new();
+    /// <summary>個人專案（不屬於公司、不計入公司經歷的數字）</summary>
+    public List<ProjectSuggestion> Personal { get; set; } = new();
     public List<OtherCandidate> Others { get; set; } = new();
     public ExperienceSuggestion? Experience { get; set; }
     public List<SkillCategory> Skills { get; set; } = new();
@@ -94,6 +96,16 @@ public sealed class ProjectSuggestion
 }
 
 public sealed record OtherCandidate(string Id, string Name, string Stats, double Score);
+
+/// <summary>個人專案在本機整理出來的事實（期間、技術、README 重點）</summary>
+public sealed class PersonalFacts
+{
+    public string Id { get; set; } = "";
+    public PersonalProjectSetting Setting { get; set; } = new();
+    public string Period { get; set; } = "";
+    public List<string> Tech { get; set; } = new();
+    public string Readme { get; set; } = "";
+}
 
 public sealed class ExperienceSuggestion
 {
@@ -212,7 +224,11 @@ public sealed class WorkScanner(AppSettings settings, string root)
               "techStack": ["…"], "achievements": ["量化成果，一句一項，2–4 項"] }
           ],
           "experienceHighlights": ["目前任職公司的主要成果，一句一項，4–6 項"],
-          "skillAdditions": [ { "category": "既有或新的技能分類", "skills": ["…"] } ]
+          "skillAdditions": [ { "category": "既有或新的技能分類", "skills": ["…"] } ],
+          "personal": [
+            { "id": "S1", "reason": "放進履歷的好處（一句話，給本人看）", "background": "要解決的問題（≤80 字）",
+              "architecture": "技術架構（≤60 字）", "techStack": ["…"], "achievements": ["做了什麼，一句一項，3–4 項"] }
+          ]
         }
 
         規則：
@@ -227,9 +243,15 @@ public sealed class WorkScanner(AppSettings settings, string root)
         5-1. techStack 只能從該專案統計的技術清單中挑，3–6 項。
         6. experienceHighlights 改寫目前任職公司的成果，用統計中的總數（專案數、新增與修改頁面數），保留原履歷中仍然正確的重點。
         7. skillAdditions 只放「統計中有、但目前技能清單沒有」的技術；沒有就給空陣列。
+        8. personal：每個【個人專案】都要輸出一筆，id 用提供的 S 編號；沒有個人專案就給空陣列。
+           個人專案是業餘作品、不屬於任何公司：不可寫進 experienceHighlights，也不可計入公司的專案數。
+           這些專案是與 AI 協作開發的，要誠實呈現：寫本人負責的需求規劃、架構與安全設計、驗證與整合，
+           不可暗示所有程式碼都由本人獨立撰寫。不可寫行數、檔案數、commit 數；功能只能來自提供的 README 重點，
+           techStack 只能從提供的技術清單與 README 中挑，3–6 項。
         """;
 
-    public async Task<WorkSuggestions> SuggestAsync(ILlmClient client, ResumeProfile profile, WorkStats stats, List<WorkGroup> groups, CancellationToken ct)
+    public async Task<WorkSuggestions> SuggestAsync(ILlmClient client, ResumeProfile profile, WorkStats stats, List<WorkGroup> groups,
+        List<PersonalFacts> personal, CancellationToken ct)
     {
         if (groups.Count == 0) throw new InvalidOperationException("統計中沒有你的 commit，無法產生建議（請確認工作成果統計 config.json 的 authors）。");
         var max = Math.Clamp(settings.Work.MaxProjects, 3, 8);
@@ -242,6 +264,16 @@ public sealed class WorkScanner(AppSettings settings, string root)
         {
             facts.AppendLine($"- {g.Id}｜{g.PublicName}｜{g.Summary}｜技術：{string.Join("、", g.Tech)}");
             if (g.Members.Count > 1) facts.AppendLine($"  包含：{string.Join("、", g.Members)}");
+        }
+
+        // 個人專案：自己的作品，送 README 重點（不含公司程式碼）
+        var personalText = new StringBuilder();
+        foreach (var p in personal)
+        {
+            personalText.AppendLine($"【個人專案 {p.Id}】{p.Setting.Name}｜角色：{p.Setting.Role}｜期間：{(p.Period == "" ? "未知" : p.Period)}");
+            personalText.AppendLine($"技術：{string.Join("、", p.Tech)}");
+            personalText.AppendLine("README 重點：");
+            personalText.AppendLine(p.Readme);
         }
 
         var current = new StringBuilder();
@@ -261,9 +293,10 @@ public sealed class WorkScanner(AppSettings settings, string root)
         var findings = new List<PiiFinding>();
         var currentText = new PiiGuard().MaskText(current.ToString(), "目前履歷", findings, withLineNumber: false);
         var factText = facts.ToString();
+        var personalBlock = new PiiGuard().MaskText(personalText.ToString(), "個人專案", findings, withLineNumber: false);
 
-        var known = KnownNumbers(factText + "\n" + currentText);
-        var messages = new List<ChatMessage> { new("user", factText + "\n" + currentText + $"\n請挑 3 到 {max} 個專案，輸出 JSON。") };
+        var known = KnownNumbers(factText + "\n" + currentText + "\n" + personalBlock);
+        var messages = new List<ChatMessage> { new("user", factText + "\n" + personalBlock + "\n" + currentText + $"\n請挑 3 到 {max} 個公司專案，個人專案每個都寫一筆，輸出 JSON。") };
         var system = SystemPrompt.Replace("{MAX}", max.ToString());
         var totalAttempts = Math.Max(0, settings.Llm.MaxRetries) + 1;
         var warnings = new List<string>();
@@ -271,14 +304,14 @@ public sealed class WorkScanner(AppSettings settings, string root)
         for (var attempt = 1; attempt <= totalAttempts; attempt++)
         {
             var response = await client.CompleteAsync(system, messages, null, ct);
-            var (result, errors, numberIssues) = Parse(response.Text, groups, known, max);
+            var (result, errors, numberIssues) = Parse(response.Text, groups, personal, known, max);
             if (response.Truncated) errors.Insert(0, "輸出被截斷，請精簡文字並輸出完整的 JSON。");
 
             var last = attempt == totalAttempts;
             if (errors.Count == 0 && (numberIssues.Count == 0 || last))
             {
                 warnings.AddRange(numberIssues.Select(n => "數字可能不正確：" + n));
-                return Build(result!, profile, stats, groups, exp, warnings, client.DisplayName);
+                return Build(result!, profile, stats, groups, personal, exp, warnings, client.DisplayName);
             }
             if (last) throw new LlmException($"AI 嘗試 {totalAttempts} 次仍無法產生合格的建議：{string.Join("；", errors.Take(3))}");
 
@@ -294,6 +327,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
         public List<AiPick> Picks { get; set; } = new();
         public List<string> ExperienceHighlights { get; set; } = new();
         public List<SkillCategory> SkillAdditions { get; set; } = new();
+        public List<AiPick> Personal { get; set; } = new();
     }
 
     private sealed class AiPick
@@ -311,7 +345,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
     private static readonly Regex NumberPattern = new(@"\d[\d,]*(?:\.\d+)?", RegexOptions.Compiled);
     private static HashSet<string> KnownNumbers(string text) => NumberPattern.Matches(text).Select(m => m.Value.Replace(",", "")).ToHashSet();
 
-    private static (AiResult? Result, List<string> Errors, List<string> NumberIssues) Parse(string raw, List<WorkGroup> groups, HashSet<string> known, int max)
+    private static (AiResult? Result, List<string> Errors, List<string> NumberIssues) Parse(string raw, List<WorkGroup> groups, List<PersonalFacts> personal, HashSet<string> known, int max)
     {
         var errors = new List<string>();
         var numbers = new List<string>();
@@ -319,7 +353,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
         try { r = JsonSerializer.Deserialize<AiResult>(ResumeJson.ExtractJsonObject(raw), ResumeJson.ReadOptions); }
         catch (JsonException ex) { return (null, [$"JSON 無法解析：{ex.Message}"], numbers); }
         if (r is null) return (null, ["沒有輸出 JSON 物件"], numbers);
-        r.Picks ??= new(); r.ExperienceHighlights ??= new(); r.SkillAdditions ??= new();
+        r.Picks ??= new(); r.ExperienceHighlights ??= new(); r.SkillAdditions ??= new(); r.Personal ??= new();
 
         if (r.Picks.Count < Math.Min(3, groups.Count) || r.Picks.Count > max) errors.Add($"picks 要有 3 到 {max} 個（目前 {r.Picks.Count} 個）。");
         var ids = groups.Select(g => g.Id).ToHashSet();
@@ -335,6 +369,15 @@ public sealed class WorkScanner(AppSettings settings, string root)
         }
         if (r.Picks.Select(p => p.Id).Distinct().Count() != r.Picks.Count) errors.Add("picks 有重複的 id。");
         foreach (var h in r.ExperienceHighlights) Check(h, $"經歷「{h}」");
+        foreach (var pf in personal)
+        {
+            var x = r.Personal.FirstOrDefault(p => p.Id == pf.Id);
+            if (x is null) { errors.Add($"personal 缺少個人專案 {pf.Id}（{pf.Setting.Name}）。"); continue; }
+            x.TechStack ??= new(); x.Achievements ??= new();
+            if (string.IsNullOrWhiteSpace(x.Background)) errors.Add($"{pf.Id} 缺少 background。");
+            if (x.Achievements.Count == 0) errors.Add($"{pf.Id} 的 achievements 至少要 1 項。");
+            foreach (var t in x.Achievements.Append(x.Background)) Check(t, $"{pf.Id}「{t}」");
+        }
         return (r, errors, numbers);
 
         void Check(string? text, string where)
@@ -345,7 +388,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
     }
 
     private static WorkSuggestions Build(AiResult r, ResumeProfile profile, WorkStats stats, List<WorkGroup> groups,
-        WorkExperience? exp, List<string> warnings, string source)
+        List<PersonalFacts> personal, WorkExperience? exp, List<string> warnings, string source)
     {
         var byId = groups.ToDictionary(g => g.Id);
         var picked = r.Picks.Where(p => byId.ContainsKey(p.Id)).ToList();
@@ -371,6 +414,25 @@ public sealed class WorkScanner(AppSettings settings, string root)
             Others = groups.Where(g => picked.All(p => p.Id != g.Id)).Select(g => new OtherCandidate(g.Id, g.PublicName, g.Summary, g.Score)).ToList(),
         };
 
+        // 個人專案：名稱、角色、期間、連結一律用設定與 git 紀錄，不讓 AI 改
+        foreach (var pf in personal)
+        {
+            var x = r.Personal.FirstOrDefault(p => p.Id == pf.Id);
+            if (x is null) continue;
+            var project = new ProjectExperience
+            {
+                Name = pf.Setting.Name, Role = pf.Setting.Role, Period = pf.Period, Link = pf.Setting.Link,
+                Background = x.Background, Architecture = x.Architecture,
+                TechStack = x.TechStack.Take(6).ToList(), Achievements = x.Achievements,
+            };
+            project.Normalize();
+            s.Personal.Add(new ProjectSuggestion
+            {
+                Id = pf.Id, Reason = x.Reason.Trim(), Project = project,
+                Stats = $"個人專案（不計入公司經歷）｜{(pf.Period == "" ? "期間未知" : pf.Period)}",
+            });
+        }
+
         if (exp is not null && r.ExperienceHighlights.Count > 0)
             s.Experience = new ExperienceSuggestion
             {
@@ -390,6 +452,100 @@ public sealed class WorkScanner(AppSettings settings, string root)
         return s;
 
         static string Canon(string x) => Regex.Replace(x.ToLowerInvariant(), @"[\s\-_.]", "");
+    }
+
+    // ── 個人專案：在本機整理事實（git 期間、專案檔的技術、README 重點）────────
+    public List<PersonalFacts> GatherPersonal(List<string> warnings)
+    {
+        var list = new List<PersonalFacts>();
+        var now = DateTime.Now;
+        foreach (var setting in settings.Work.PersonalProjects ?? new())
+        {
+            if (string.IsNullOrWhiteSpace(setting.Name)) continue;
+            var dir = AppPaths.Resolve(root, setting.Path);
+            if (!Directory.Exists(dir)) { warnings.Add($"找不到個人專案資料夾：{dir}（{setting.Name}），已略過。"); continue; }
+
+            // 期間：git 第一筆與最後一筆 commit（不分作者，因為是自己的專案）
+            var dates = Git(dir, "log", "--all", "--format=%ad", "--date=short")?
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(d => DateTime.TryParse(d, out _)).Select(DateTime.Parse).ToList() ?? new();
+            var period = "";
+            if (dates.Count > 0)
+            {
+                var first = dates.Min(); var last = dates.Max();
+                var ongoing = (now - last).TotalDays <= settings.Work.OngoingDays;
+                period = $"{first.Year}/{first.Month}~{(ongoing ? "仍在進行" : $"{last.Year}/{last.Month}")}";
+            }
+
+            list.Add(new PersonalFacts
+            {
+                Id = $"S{list.Count + 1}", Setting = setting, Period = period,
+                Tech = DetectTech(dir), Readme = ReadmeHighlights(dir),
+            });
+        }
+        return list;
+    }
+
+    private static List<string> DetectTech(string dir)
+    {
+        var tech = new List<string>();
+        foreach (var proj in Directory.EnumerateFiles(dir, "*.csproj", SearchOption.TopDirectoryOnly).Take(3))
+        {
+            var xml = File.ReadAllText(proj);
+            var m = Regex.Match(xml, @"<TargetFramework>\s*net(\d+)\.\d+", RegexOptions.IgnoreCase);
+            if (m.Success) tech.Add($".NET {m.Groups[1].Value}");
+            if (Regex.IsMatch(xml, @"FrameworkReference\s+Include=""Microsoft\.AspNetCore\.App""", RegexOptions.IgnoreCase)) tech.Add("ASP.NET Core");
+            tech.AddRange(Regex.Matches(xml, @"<PackageReference\s+Include=""([^""]+)""", RegexOptions.IgnoreCase).Select(x => x.Groups[1].Value));
+        }
+        var pkg = Path.Combine(dir, "package.json");
+        if (File.Exists(pkg))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(pkg));
+                foreach (var section in new[] { "dependencies", "devDependencies" })
+                    if (doc.RootElement.TryGetProperty(section, out var deps) && deps.ValueKind == JsonValueKind.Object)
+                        tech.AddRange(deps.EnumerateObject().Select(p => p.Name));
+            }
+            catch (JsonException) { }
+        }
+        return tech.Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
+    }
+
+    /// <summary>README 的標題與條列重點（略過程式碼區塊與表格），最多約 2500 字</summary>
+    private static string ReadmeHighlights(string dir)
+    {
+        var path = Directory.EnumerateFiles(dir, "README*", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        if (path is null) return "（沒有 README）";
+        var sb = new StringBuilder();
+        var inCode = false;
+        foreach (var raw in File.ReadLines(path))
+        {
+            var line = raw.TrimEnd();
+            if (line.TrimStart().StartsWith("```")) { inCode = !inCode; continue; }
+            if (inCode || line.TrimStart().StartsWith('|') || line.Trim() == "") continue;
+            var t = line.TrimStart();
+            if (t.StartsWith('#') || t.StartsWith("- ") || t.StartsWith("* ") || Regex.IsMatch(t, @"^\d+\. ") || sb.Length == 0)
+                sb.AppendLine(line);
+            if (sb.Length > 2500) { sb.AppendLine("…"); break; }
+        }
+        return sb.ToString().Trim();
+    }
+
+    private static string? Git(string dir, params string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, StandardOutputEncoding = Encoding.UTF8 };
+            psi.ArgumentList.Add("-C"); psi.ArgumentList.Add(dir);
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var p = Process.Start(psi);
+            if (p is null) return null;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(15000);
+            return p.ExitCode == 0 ? output : null;
+        }
+        catch (System.ComponentModel.Win32Exception) { return null; }
     }
 
     // ── 存取 ──────────────────────────────────────────────────────
@@ -415,7 +571,10 @@ public sealed class WorkScanner(AppSettings settings, string root)
         Directory.CreateDirectory(store.DataDir);
         var stats = await RunStatsToolAsync(json, ct);
         var groups = Group(stats);
-        var s = await SuggestAsync(client, profile, stats, groups, ct);
+        var gatherWarnings = new List<string>();
+        var personal = GatherPersonal(gatherWarnings);
+        var s = await SuggestAsync(client, profile, stats, groups, personal, ct);
+        s.Warnings.InsertRange(0, gatherWarnings);
         Save(store, s);
         return s;
     }
