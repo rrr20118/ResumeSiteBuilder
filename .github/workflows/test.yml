@@ -20,3 +20,30 @@ jobs:
         run: dotnet build tests/ResumeSiteBuilder.Tests --configuration Release
       - name: 測試
         run: dotnet test tests/ResumeSiteBuilder.Tests --configuration Release --no-build --logger "console;verbosity=normal"
+
+  # 建置 Docker 映像檔，並在容器裡用範例資料產出網站與 PDF，確認 Chromium 和中文字型能用
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: 建置映像檔
+        run: docker build -t resumesitebuilder .
+      - name: 映像檔裡沒有個資資料夾的內容
+        run: |
+          docker run --rm --entrypoint sh resumesitebuilder -c 'test -z "$(ls -A /app/input /app/data /app/output)"'
+      - name: 在容器裡產出範例網站與 PDF
+        run: |
+          mkdir -p ci-input ci-output && chmod 777 ci-input ci-output
+          echo "範例履歷（CI 測試用）" > ci-input/sample.txt
+          docker run --rm --shm-size=256m \
+            -v "$PWD/ci-input:/app/input" -v "$PWD/ci-output:/app/output" \
+            resumesitebuilder --mock
+          test -s ci-output/index.html
+          test -s ci-output/resume.pdf
+      - name: PDF 有嵌入中文字型
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils > /dev/null
+          pdffonts ci-output/resume.pdf
+          pdffonts ci-output/resume.pdf | grep -i "noto"
+          pdftotext ci-output/resume.pdf - | grep "王小明"

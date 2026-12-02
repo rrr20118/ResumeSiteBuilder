@@ -33,6 +33,14 @@
 
 打數字也可以。它會先幫你檢查（例如 input 有沒有放履歷、後台是不是還開著）再執行。
 
+**也可以用 Docker 執行**（不用裝 .NET）
+
+```powershell
+docker compose up --build        # 開後台，登入網址會印在終端機
+```
+
+步驟與注意事項見 [docs/進階說明.md](docs/進階說明.md#用-docker-執行)。
+
 ---
 
 ## 設計重點
@@ -57,7 +65,7 @@
 
 ## 技術
 
-C# / .NET 8 · ASP.NET Core Minimal API · PdfPig · QRCoder · xUnit · GitHub Actions · Edge 無頭模式（PDF 產出與版型驗證）
+C# / .NET 8 · ASP.NET Core Minimal API · PdfPig · QRCoder · xUnit · GitHub Actions · Docker（多階段建置）· Edge / Chromium 無頭模式（PDF 產出與版型驗證）
 
 本專案與 AI 程式助手協作開發；需求、規則設計與驗收由作者負責。
 

@@ -37,7 +37,9 @@ public static class HeadlessBrowser
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
         };
-        foreach (var a in new[] { "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", $"--user-data-dir={profileDir}" }.Concat(args))
+        // 容器裡：Chromium 的沙箱需要容器沒有的系統權限；/dev/shm 預設只有 64 MB，大頁面會當掉
+        var containerArgs = AppPaths.InContainer ? new[] { "--no-sandbox", "--disable-dev-shm-usage" } : [];
+        foreach (var a in new[] { "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions", $"--user-data-dir={profileDir}" }.Concat(containerArgs).Concat(args))
             psi.ArgumentList.Add(a);
 
         try

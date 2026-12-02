@@ -265,7 +265,7 @@ public class DetectTechTests
     {
         var tech = WorkScanner.DetectTech(RepoRoot());
 
-        foreach (var t in new[] { "Gemini API", "Claude API", "Ollama", "Prompt 設計", "GitHub Actions", "xUnit", ".NET 8", "ASP.NET Core", "PdfPig" })
+        foreach (var t in new[] { "Gemini API", "Claude API", "Ollama", "Prompt 設計", "GitHub Actions", "Docker", "xUnit", ".NET 8", "ASP.NET Core", "PdfPig" })
             Assert.Contains(t, tech);
         Assert.DoesNotContain("Microsoft.NET.Test.Sdk", tech);   // 測試用套件不算技術
         Assert.True(tech.IndexOf("Gemini API") < tech.IndexOf("PdfPig"));   // 重要的排前面

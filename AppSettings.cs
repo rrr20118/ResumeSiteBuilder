@@ -181,6 +181,9 @@ public sealed class PrivacySettings
 /// <summary>路徑解析：支援在專案目錄執行 dotnet run，也支援直接執行 bin 下的 exe。</summary>
 public static class AppPaths
 {
+    /// <summary>是否在 Docker 容器裡執行（微軟官方 .NET 映像檔會設定這個環境變數）</summary>
+    public static bool InContainer => string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase);
+
     public static string ResolveRoot()
     {
         var cwd = Directory.GetCurrentDirectory();

@@ -1,0 +1,18 @@
+# 個資：絕對不能打包進映像檔
+data
+input
+output
+
+# 不需要的東西
+.git
+.github
+.vs
+**/bin
+**/obj
+**/*.user
+tests
+docs
+scripts
+*.cmd
+*.lnk
+Templates/*.prev.html

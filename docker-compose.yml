@@ -1,0 +1,21 @@
+# 用法：docker compose up --build    → 開後台 http://localhost:5080（網址含登入碼，看終端機）
+#       docker compose run --rm resume --from-json data/profile.json   → 用目前資料重新產出（其他參數同 dotnet run）
+services:
+  resume:
+    build: .
+    image: resumesitebuilder
+    ports:
+      - "5080:5080"
+    environment:
+      # 從你電腦的環境變數帶進去，不會寫在這個檔案裡
+      - GEMINI_API_KEY
+      - ANTHROPIC_API_KEY
+    volumes:
+      # 個資留在你電腦的資料夾，容器只是讀寫它們
+      - ./input:/app/input
+      - ./data:/app/data
+      - ./output:/app/output
+      # AI 設計的新版型會存在這裡，容器刪掉也不會不見
+      - ./Templates:/app/Templates
+    # Chromium 產生 PDF 需要比預設 64 MB 大的共用記憶體
+    shm_size: "256m"

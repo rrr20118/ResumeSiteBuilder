@@ -520,6 +520,8 @@ public sealed class WorkScanner(AppSettings settings, string root)
         if (Directory.Exists(Path.Combine(dir, ".github", "workflows"))
             && Directory.EnumerateFiles(Path.Combine(dir, ".github", "workflows"), "*.y*ml").Any())
             important.Add("GitHub Actions");
+        if (File.Exists(Path.Combine(dir, "Dockerfile")) || File.Exists(Path.Combine(dir, "docker-compose.yml")) || File.Exists(Path.Combine(dir, "compose.yaml")))
+            important.Add("Docker");
 
         var tech = new List<string>();
         foreach (var proj in Directory.EnumerateFiles(dir, "*.csproj", SearchOption.AllDirectories)

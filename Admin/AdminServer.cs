@@ -407,6 +407,17 @@ public static class AdminServer
             return;
         }
 
+        // Docker 容器裡看到的是容器自己的 IP，手機連不到；改成提示用電腦的網址
+        if (AppPaths.InContainer)
+        {
+            Console.WriteLine();
+            ConsoleUi.Info("🐳 在 Docker 容器裡執行。用電腦的瀏覽器開這個網址登入：");
+            ConsoleUi.Info($"   http://localhost:{port}/login?t={token}");
+            ConsoleUi.Dim("手機：把 localhost 換成這台電腦的區網 IP（PowerShell 輸入 ipconfig，看「IPv4 位址」），手機要和電腦在同一個 Wi-Fi。");
+            ConsoleUi.Warn("這個網址等同鑰匙，請勿分享。");
+            return;
+        }
+
         var ips = LanAddresses().ToList();
         if (ips.Count == 0) { ConsoleUi.Warn("找不到區網 IP，請確認電腦已連上 Wi-Fi / 網路。"); return; }
         var url = $"http://{ips[0]}:{port}/login?t={token}";
