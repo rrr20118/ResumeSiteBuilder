@@ -9,6 +9,7 @@
 | 「我這禮拜做很多，幫我更新履歷」「掃描我的工作成果」「更新專案經歷」 | 先 `dotnet run -- --scan-work`，再於背景執行 `dotnet run -- --admin --lan --tab scan` |
 | 「開後台」「我要改履歷」「用手機改」 | 背景執行 `dotnet run -- --admin --lan` |
 | 「發布網站」「更新 GitHub Pages」 | `powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1`（第一次會詢問公開 repo 網址，需要使用者回答） |
+| 「我要投這個職缺」「幫我針對這個職缺調整履歷」「做一份投 XX 的履歷」 | 背景執行 `dotnet run -- --admin --lan --tab tailor`，請使用者把 104 職缺說明貼到「🎯 投遞專用」分頁 |
 | 「重新解析履歷」「我換了新履歷」 | `dotnet run`（履歷放在 `input/`） |
 | 「重新設計版型」 | 刪除 `data/style.hash` 後 `dotnet run` |
 
@@ -33,6 +34,7 @@
 - 金鑰從使用者環境變數讀取：`$env:GEMINI_API_KEY = [Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')`。**不要印出金鑰。**
 - 如果 `dotnet run` 因為 exe 被鎖住而 build 失敗，表示後台已經在執行。請使用者關掉舊的後台視窗，或先用 `Get-Process ResumeSiteBuilder` 確認。
 - 後台會一直執行，請用背景執行，不要讓前景卡住。
+- 改完程式後先跑 `dotnet test tests/ResumeSiteBuilder.Tests`，全部通過才提交。測試只能用虛構資料。
 
 ## 隱私規則（不可違反）
 

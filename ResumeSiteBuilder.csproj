@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>ResumeSiteBuilder</RootNamespace>
     <AssemblyName>ResumeSiteBuilder</AssemblyName>
-    <DefaultItemExcludes>$(DefaultItemExcludes);output\**;data\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);output\**;data\**;tests\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

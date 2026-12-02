@@ -1,0 +1,22 @@
+# 每次推送或開 PR 時，在 GitHub 上自動編譯並執行單元測試
+name: tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 編譯
+        run: dotnet build tests/ResumeSiteBuilder.Tests --configuration Release
+      - name: 測試
+        run: dotnet test tests/ResumeSiteBuilder.Tests --configuration Release --no-build --logger "console;verbosity=normal"

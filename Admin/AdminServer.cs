@@ -46,6 +46,7 @@ public static class AdminServer
         "<script>try{window.localStorage.getItem('x')}catch(e){var m={};Object.defineProperty(window,'localStorage',{value:{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]}}})}</script>";
 
     private sealed record EditBody(ResumeProfile? Profile, PrivateContact? Private, string? Template, string? Variant);
+    private sealed record TailorBody(ResumeProfile? Profile, PrivateContact? Private, string? JobDescription, string? Company, string? JobTitle);
 
     public static async Task<int> RunAsync(AppSettings settings, string root, CliOptions cli, ProfileStore store,
         string inputPath, string outputDir, CancellationToken ct)
@@ -159,6 +160,86 @@ public static class AdminServer
                 (client as IDisposable)?.Dispose();
                 scanLock.Release();
             }
+        });
+
+        // ── 投遞專用：貼上職缺說明 → AI 挑選、排序既有內容 → 產生這個職缺專用的 PDF（存在 data/，不會發布）──
+        app.MapGet("/api/tailor", () => Results.Json(new { last = JobTailor.LoadLast(store), pdfs = JobTailor.ListPdfs(store) }, Json));
+        var tailorLock = new SemaphoreSlim(1, 1);
+        app.MapPost("/api/tailor", async (HttpContext ctx) =>
+        {
+            if (!await tailorLock.WaitAsync(0, ct)) return Results.Json(new { ok = false, error = "已經在分析中，請稍候。" }, Json, statusCode: 409);
+            ILlmClient? client = null;
+            try
+            {
+                var body = await ReadJson<TailorBody>(ctx);
+                var profile = body?.Profile ?? store.LoadProfile();
+                if (profile is null) return Results.Json(new { ok = false, error = "還沒有履歷資料。" }, Json, statusCode: 400);
+                profile.Normalize();
+                ConsoleUi.Info($"[{DateTime.Now:HH:mm:ss}] 後台：分析職缺中…");
+                client = LlmClientFactory.Create(settings, cli.Mock, cli.MockRetryDemo);
+                var result = await new JobTailor(settings).AnalyzeAsync(client, profile, body?.JobDescription ?? "", body?.Company ?? "", body?.JobTitle ?? "", ct);
+                JobTailor.SaveLast(store, result);
+                ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台：職缺分析完成（挑出 {result.Profile.Projects.Count} 個專案）");
+                return Results.Json(new { ok = true, result }, Json);
+            }
+            catch (Exception ex) when (ex is IOException or LlmException or LlmConfigurationException or InvalidOperationException)
+            {
+                ConsoleUi.Warn($"職缺分析失敗：{ex.Message}");
+                return Results.Json(new { ok = false, error = ex.Message }, Json, statusCode: 500);
+            }
+            finally
+            {
+                (client as IDisposable)?.Dispose();
+                tailorLock.Release();
+            }
+        });
+        app.MapPost("/api/tailor/pdf", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson<TailorBody>(ctx);
+            if (body?.Profile is null) return Results.Json(new { ok = false, errors = new[] { "沒有資料" } }, Json, statusCode: 400);
+            var profile = body.Profile;
+            profile.Normalize();
+            var (errors, warnings) = ProfileValidator.Check(profile);
+            if (errors.Count > 0) return Results.Json(new { ok = false, errors }, Json, statusCode: 400);
+            var profileFindings = new PiiGuard().SanitizeProfile(profile, mode);
+            if (mode == PrivacyMode.Strict && profileFindings.Count > 0)
+                return Results.Json(new { ok = false, errors = profileFindings.Select(f => $"strict 模式：{f.Location} 含疑似個資（{f.Kind}）") }, Json, statusCode: 400);
+
+            var name = JobTailor.FileName(body.Company ?? "", body.JobTitle ?? "");
+            await publishLock.WaitAsync(ct);
+            try
+            {
+                var contact = body.Private ?? store.LoadPrivate();
+                var result = await new Publisher(settings, root).ExportTailoredPdfAsync(profile, contact, inputDir, outputDir, store, mode,
+                    Path.Combine(JobTailor.Dir(store), name), ct);
+                ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台：已產生投遞專用 PDF {name}");
+                return Results.Json(new
+                {
+                    ok = true,
+                    name,
+                    url = "/private/tailored/" + Uri.EscapeDataString(name),
+                    warnings = warnings.Concat(result.Warnings),
+                    findings = profileFindings.Concat(result.Findings).Select(f => $"[{f.Action}] {f.Kind}：{f.Masked}（{f.Location}）"),
+                    pdfs = JobTailor.ListPdfs(store),
+                }, Json);
+            }
+            catch (Exception ex) when (ex is PrivacyBlockedException or IOException or InvalidOperationException)
+            {
+                return Results.Json(new { ok = false, errors = new[] { ex.Message } }, Json, statusCode: 500);
+            }
+            finally { publishLock.Release(); }
+        });
+        app.MapGet("/private/tailored/{name}", (string name) =>
+        {
+            var path = Path.Combine(JobTailor.Dir(store), name);
+            return JobTailor.IsSafePdfName(name) && File.Exists(path) ? Results.File(path, "application/pdf", name) : Results.NotFound();
+        });
+        app.MapDelete("/api/tailor/pdf/{name}", (string name) =>
+        {
+            var path = Path.Combine(JobTailor.Dir(store), name);
+            if (!JobTailor.IsSafePdfName(name)) return Results.BadRequest();
+            if (File.Exists(path)) File.Delete(path);
+            return Results.Json(new { ok = true, pdfs = JobTailor.ListPdfs(store) }, Json);
         });
 
         app.MapGet("/api/backups/{name}", (string name) =>
@@ -372,9 +453,11 @@ public static class AdminServer
             .Distinct();
 
     // ── 小工具 ──────────────────────────────────────────────────────
-    private static async Task<EditBody?> ReadBody(HttpContext ctx)
+    private static Task<EditBody?> ReadBody(HttpContext ctx) => ReadJson<EditBody>(ctx);
+
+    private static async Task<T?> ReadJson<T>(HttpContext ctx) where T : class
     {
-        try { return await JsonSerializer.DeserializeAsync<EditBody>(ctx.Request.Body, Json, ctx.RequestAborted); }
+        try { return await JsonSerializer.DeserializeAsync<T>(ctx.Request.Body, Json, ctx.RequestAborted); }
         catch (JsonException) { return null; }
     }
 

@@ -96,6 +96,35 @@ public sealed class Publisher(AppSettings settings, string root)
         return result;
     }
 
+    /// <summary>
+    /// 投遞專用 PDF（針對某個職缺調整過的履歷）：用投遞版版型，含 private.json 的手機 / Email。
+    /// 存在 data/tailored/，不會被部署；一樣經過個資檢查，只放行你自己填的手機。
+    /// </summary>
+    public async Task<PublishResult> ExportTailoredPdfAsync(ResumeProfile profile, PrivateContact contact, string inputDir,
+        string outputDir, ProfileStore store, PrivacyMode mode, string pdfPath, CancellationToken ct)
+    {
+        var result = new PublishResult();
+        var browser = HeadlessBrowser.Find(settings.Design.BrowserPath)
+            ?? throw new InvalidOperationException("找不到 Edge / Chrome，無法產生 PDF。");
+        Directory.CreateDirectory(outputDir);
+        Directory.CreateDirectory(Path.GetDirectoryName(pdfPath)!);
+
+        string? photoName = null;
+        if (PhotoHelper.Find(inputDir) is { } photo) photoName = PhotoHelper.CopyToOutput(photo, outputDir).FileName;
+
+        var site = SiteLink.Resolve(settings, store);
+        var pdfProfile = SiteLink.ForPdf(profile, site, settings.Site.SelfLinkLabel);
+        var extra = new Dictionary<string, string>();
+        if (contact.HasAny) extra["PRIVATE_JSON"] = JsonSerializer.Serialize(contact, ResumeJson.CompactOptions).Replace("<", "\\u003c");
+        else result.Warnings.Add("沒有填投遞用手機 / Email，PDF 上只會有公開 Email（可在後台「投遞用聯絡」填寫）。");
+
+        var html = _generator.Render(pdfProfile, AppPaths.Resolve(root, settings.Pdf.Template), photoName, extra);
+        html = Guard(html, "投遞專用 PDF", mode, contact.Phone, result);
+        await new PdfExporter(browser).ExportAsync(html, pdfPath, outputDir, ct);
+        result.ApplyPdfPath = pdfPath;
+        return result;
+    }
+
     private string Guard(string html, string stage, PrivacyMode mode, string? allowedPhone, PublishResult result)
     {
         var allowedDigits = Digits(allowedPhone);
