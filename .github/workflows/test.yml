@@ -31,7 +31,7 @@ jobs:
         run: docker build -t resumesitebuilder .
       - name: 映像檔裡沒有個資資料夾的內容
         run: |
-          docker run --rm --entrypoint sh resumesitebuilder -c 'test -z "$(ls -A /app/input /app/data /app/output)"'
+          docker run --rm --entrypoint sh resumesitebuilder -c 'files=$(find /app/input /app/data /app/output -mindepth 1); if [ -n "$files" ]; then echo "映像檔裡不該有這些檔案："; echo "$files"; exit 1; fi; echo OK'
       - name: 在容器裡產出範例網站與 PDF
         run: |
           mkdir -p ci-input ci-output && chmod 777 ci-input ci-output
