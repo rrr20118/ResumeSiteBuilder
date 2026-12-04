@@ -84,11 +84,21 @@ public sealed class WorkSuggestions
     public ExperienceSuggestion? Experience { get; set; }
     public List<SkillCategory> Skills { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
+    /// <summary>統計的指紋：下次掃描一樣就沿用這份建議，不再呼叫 AI</summary>
+    public string StatsHash { get; set; } = "";
+    /// <summary>這次掃描的統計跟上次一樣，回傳的是上次的建議（不存檔，只給畫面用）</summary>
+    public bool Unchanged { get; set; }
+    /// <summary>最後一次在後台套用的時間</summary>
+    public DateTime? AppliedAt { get; set; }
+    /// <summary>套用過的專案：專案代號（Key）→ 放進履歷時的名稱。AI 每次可能把名稱潤飾得不一樣，靠這個認出同一個專案</summary>
+    public Dictionary<string, string> AppliedNames { get; set; } = new();
 }
 
 public sealed class ProjectSuggestion
 {
     public string Id { get; set; } = "";
+    /// <summary>跨次掃描不變的代號：公司專案 c:對外名稱、個人專案 s:設定的名稱</summary>
+    public string Key { get; set; } = "";
     public string Reason { get; set; } = "";
     public string Stats { get; set; } = "";
     public double Score { get; set; }
@@ -125,7 +135,47 @@ public sealed class ExperienceSuggestion
 /// </summary>
 public sealed class WorkScanner(AppSettings settings, string root)
 {
-    public string ToolDir => AppPaths.Resolve(root, settings.Work.StatsTool);
+    public string ToolDir => FindToolDir(root, settings.Work.StatsTool);
+
+    /// <summary>
+    /// 先用設定的路徑；找不到 report.js 時，往上層資料夾找同名資料夾
+    /// （例如專案被搬進子資料夾後，「../工作成果統計」其實在「../../工作成果統計」）。
+    /// </summary>
+    public static string FindToolDir(string root, string configured)
+    {
+        var dir = AppPaths.Resolve(root, configured);
+        if (File.Exists(Path.Combine(dir, "report.js")) || Path.IsPathRooted(configured)) return dir;
+        var name = Path.GetFileName(dir);
+        for (var p = new DirectoryInfo(root); p is not null; p = p.Parent)
+        {
+            var candidate = Path.Combine(p.FullName, name);
+            if (File.Exists(Path.Combine(candidate, "report.js"))) return candidate;
+        }
+        return dir;
+    }
+
+    public bool HasTool => File.Exists(Path.Combine(ToolDir, "report.js"));
+
+    /// <summary>
+    /// 取得統計：有指定統計檔就讀檔（存一份到 jsonOut，之後後台重新掃描也能用）；
+    /// 否則執行統計工具；這台電腦沒有工具時，沿用上次匯入的 jsonOut。
+    /// </summary>
+    public async Task<(WorkStats Stats, string Source)> GetStatsAsync(string jsonOut, string? statsFile, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(statsFile))
+        {
+            var full = Path.GetFullPath(statsFile.Trim().Trim('"'));
+            var stats = WorkStatsFile.Load(full);
+            Directory.CreateDirectory(Path.GetDirectoryName(jsonOut)!);
+            await File.WriteAllTextAsync(jsonOut, JsonSerializer.Serialize(stats, ResumeJson.WriteOptions), new UTF8Encoding(false), ct);
+            return (stats, $"統計檔 {full}");
+        }
+        if (!HasTool && File.Exists(jsonOut))
+            return (WorkStatsFile.Load(jsonOut), $"上次匯入的統計（{File.GetLastWriteTime(jsonOut):yyyy-MM-dd HH:mm}）");
+        if (!HasTool)
+            throw new IOException("這台電腦沒有工作成果統計工具。請在公司電腦產生報表（工作成果_*.xlsx），帶回來後用 --stats <檔案> 匯入。");
+        return (await RunStatsToolAsync(jsonOut, ct), $"工具 {ToolDir}");
+    }
 
     public async Task<WorkStats> RunStatsToolAsync(string jsonOut, CancellationToken ct)
     {
@@ -411,7 +461,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
                     Achievements = p.Achievements,
                 };
                 project.Normalize();
-                return new ProjectSuggestion { Id = g.Id, Reason = p.Reason.Trim(), Stats = g.Summary, Score = g.Score, Project = project };
+                return new ProjectSuggestion { Id = g.Id, Key = "c:" + g.PublicName, Reason = p.Reason.Trim(), Stats = g.Summary, Score = g.Score, Project = project };
             }).ToList(),
             Others = groups.Where(g => picked.All(p => p.Id != g.Id)).Select(g => new OtherCandidate(g.Id, g.PublicName, g.Summary, g.Score)).ToList(),
         };
@@ -430,7 +480,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
             project.Normalize();
             s.Personal.Add(new ProjectSuggestion
             {
-                Id = pf.Id, Reason = x.Reason.Trim(), Project = project,
+                Id = pf.Id, Key = "s:" + pf.Setting.Name, Reason = x.Reason.Trim(), Project = project,
                 Stats = $"個人專案（不計入公司經歷）｜{(pf.Period == "" ? "期間未知" : pf.Period)}",
             });
         }
@@ -608,18 +658,70 @@ public sealed class WorkScanner(AppSettings settings, string root)
         File.WriteAllText(SuggestionsPath(store), JsonSerializer.Serialize(s, ResumeJson.WriteOptions), new UTF8Encoding(false));
     }
 
-    /// <summary>完整流程：跑統計 → 合併打分 → AI 建議 → 存檔。CLI 與後台共用。</summary>
-    public async Task<WorkSuggestions> ScanAsync(ILlmClient client, ResumeProfile profile, ProfileStore store, CancellationToken ct)
+    /// <summary>
+    /// 統計的指紋：各專案的匿名名稱、數字摘要、技術，加上個人專案的期間、技術、README 與專案數上限。
+    /// 一樣代表這段期間沒有新進度，不必再請 AI 寫一次。
+    /// </summary>
+    public string Fingerprint(List<WorkGroup> groups, List<PersonalFacts> personal)
+    {
+        var sb = new StringBuilder($"max={settings.Work.MaxProjects}\n");
+        foreach (var g in groups.OrderBy(g => g.PublicName, StringComparer.Ordinal))
+            sb.Append(g.PublicName).Append('|').Append(g.Summary).Append('|').AppendJoin('、', g.Tech).Append('\n');
+        foreach (var p in personal.OrderBy(p => p.Setting.Name, StringComparer.Ordinal))
+            sb.Append("s:").Append(p.Setting.Name).Append('|').Append(p.Period).Append('|').AppendJoin('、', p.Tech).Append('|').Append(p.Readme).Append('\n');
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16];
+    }
+
+    /// <summary>統計跟上次一樣（且不是強制重新產生）時，回傳上次的建議並標記 Unchanged</summary>
+    public static WorkSuggestions? ReuseIfUnchanged(ProfileStore store, string hash, bool force)
+    {
+        if (force) return null;
+        var prev = Load(store);
+        if (prev is null || prev.StatsHash == "" || prev.StatsHash != hash) return null;
+        prev.Unchanged = true;
+        return prev;
+    }
+
+    /// <summary>存新的建議，沿用上次套用過的專案名稱對照</summary>
+    public static void SaveNew(ProfileStore store, WorkSuggestions s, string hash)
+    {
+        s.StatsHash = hash;
+        if (Load(store) is { } prev)
+        {
+            s.AppliedNames = prev.AppliedNames;
+            s.AppliedAt = prev.AppliedAt;
+        }
+        Save(store, s);
+    }
+
+    /// <summary>後台按「套用」後記下：哪些專案（Key）以什麼名稱放進履歷</summary>
+    public static WorkSuggestions? MarkApplied(ProfileStore store, Dictionary<string, string> names)
+    {
+        var s = Load(store);
+        if (s is null) return null;
+        foreach (var (k, v) in names)
+            if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v)) s.AppliedNames[k] = v.Trim();
+        s.AppliedAt = DateTime.Now;
+        s.Unchanged = false;
+        Save(store, s);
+        return s;
+    }
+
+    /// <summary>完整流程：跑統計 → 合併打分 →（統計有變才）AI 建議 → 存檔。後台用。</summary>
+    public async Task<WorkSuggestions> ScanAsync(ILlmClient client, ResumeProfile profile, ProfileStore store, bool force, CancellationToken ct)
     {
         var json = Path.Combine(store.DataDir, "work-stats.json");
         Directory.CreateDirectory(store.DataDir);
-        var stats = await RunStatsToolAsync(json, ct);
+        var (stats, _) = await GetStatsAsync(json, null, ct);
         var groups = Group(stats);
         var gatherWarnings = new List<string>();
         var personal = GatherPersonal(gatherWarnings);
+        var hash = Fingerprint(groups, personal);
+        if (ReuseIfUnchanged(store, hash, force) is { } same) return same;
+
         var s = await SuggestAsync(client, profile, stats, groups, personal, ct);
         s.Warnings.InsertRange(0, gatherWarnings);
-        Save(store, s);
+        SaveNew(store, s, hash);
         return s;
     }
 }

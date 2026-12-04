@@ -8,6 +8,7 @@
 | 使用者可能會說 | 執行 |
 |---|---|
 | 「我這禮拜做很多，幫我更新履歷」「掃描我的工作成果」「更新專案經歷」 | 先 `dotnet run -- --scan-work`，再於背景執行 `dotnet run -- --admin --lan --tab scan` |
+| 「我有統計檔」「用這份報表更新履歷」（沒有統計工具的電腦） | `dotnet run -- --scan-work --stats <檔案>`（公司電腦產生的 `工作成果_*.xlsx` 或 `report.js --json` 的 JSON），之後同上開後台。沒給檔案時沿用上次匯入的 `data/work-stats.json` |
 | 「開後台」「我要改履歷」「用手機改」 | 背景執行 `dotnet run -- --admin --lan` |
 | 「發布網站」「更新 GitHub Pages」 | `powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1`（第一次會詢問公開 repo 網址，需要使用者回答） |
 | 「我要投這個職缺」「幫我針對這個職缺調整履歷」「做一份投 XX 的履歷」 | 背景執行 `dotnet run -- --admin --lan --tab tailor`，請使用者把 104 職缺說明貼到「🎯 投遞專用」分頁 |
@@ -18,9 +19,11 @@
 ### 更新履歷（掃描工作成果）的流程
 
 1. `dotnet run -- --scan-work`：
-   - 在本機執行 `../工作成果統計/report.js --json`
+   - 在本機執行 `工作成果統計/report.js --json`（先找 `../工作成果統計`，找不到會往更上層資料夾找）
    - 合併、排名專案
    - Gemini 產生建議，存到 `data/work-suggestions.json`
+   - 統計跟上次掃描一樣時，沿用上次的建議，不呼叫 AI。這時要告訴使用者「這段期間沒有新進度」。使用者堅持要重寫才加 `--force`
+   - 後台會跟目前的履歷比對：已在履歷上、數字沒變的項目預設不勾選；全部都沒變時顯示「履歷已是最新」
 2. 把終端機印出的建議摘要給使用者看。至少包含：挑了哪些專案、理由、經歷與技能的變更、警告。
 3. 背景啟動後台 `dotnet run -- --admin --lan --tab scan`。瀏覽器會自動開到「🔍 掃描建議」分頁。
 4. 提醒使用者三件事：

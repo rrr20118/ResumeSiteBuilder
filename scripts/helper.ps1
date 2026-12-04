@@ -6,7 +6,11 @@ $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 $Host.UI.RawUI.WindowTitle = '履歷小幫手'
 $ps = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
-$hasWorkTool = Test-Path (Join-Path $root '..\工作成果統計\report.js')
+# 往上層資料夾找「工作成果統計」工具（專案可能被搬進子資料夾）
+$hasWorkTool = $false
+for ($d = Get-Item $root; $d; $d = $d.Parent) {
+    if (Test-Path (Join-Path $d.FullName '工作成果統計\report.js')) { $hasWorkTool = $true; break }
+}
 
 $actions = @(
     @{ No = '1'; Name = '開後台改履歷';         Keys = '後台|修改|改履歷|編輯|手機|看一下|檢查';                Script = 'admin.ps1';         Busy = $false }
@@ -14,7 +18,7 @@ $actions = @(
     @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析|匯入|導入|讀取|放好|放進去|上傳.{0,2}(履歷|PDF)|PDF';                  Script = 'parse-resume.ps1';   Busy = $true }
     @{ No = '4'; Name = '換樣式';               Keys = '樣式|版型|範本|風格|外觀|設計|style';                  Script = 'restyle.ps1';        Busy = $true }
     @{ No = '5'; Name = '發布網站';             Keys = '發布|上線|網站|pages|github|公開';                     Script = 'publish-site.ps1';   Busy = $false }
-    @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1';  Busy = $true; NeedWorkTool = $true }
+    @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|統計|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1';  Busy = $true; NeedWorkTool = $true }
 )
 # 用文字比對時的優先順序（例如「更新履歷，並開後台給我檢查」要算更新工作成果，不是開後台）
 $matchOrder = '6', '2', '5', '4', '3', '1'
@@ -47,7 +51,7 @@ function Show-Menu {
     Write-Host '   4  換樣式                （先把參考範本放進 input\style 資料夾）'
     Write-Host '   5  發布網站              （更新 GitHub Pages）'
     if ($hasWorkTool) { Write-Host '   6  更新工作成果          （掃描這陣子做的專案，更新履歷）' }
-    else { Write-Host '   6  更新工作成果          （只能在公司電腦使用）' -ForegroundColor DarkGray }
+    else { Write-Host '   6  更新工作成果          （用公司電腦產生的統計檔 工作成果_*.xlsx）' }
     Write-Host '   7  重新設計版型          （範本沒換，只是想讓 AI 再設計一次）'
     Write-Host ''
     Write-Host '   0  離開' -ForegroundColor DarkGray
@@ -75,10 +79,31 @@ while ($true) {
     Write-Host "`n  ➜ $($a.Name)" -ForegroundColor Green
 
     # 前置檢查
+    $runArgs = $a.Args
     if ($a.NeedWorkTool -and -not $hasWorkTool) {
-        Write-Host '  這台電腦沒有「工作成果統計」工具，只能在公司電腦使用。' -ForegroundColor Yellow
-        Read-Host "`n  按 Enter 回到選單"
-        continue
+        # 沒有統計工具：改用公司電腦產生的統計檔
+        $latest = @(Get-ChildItem 'input' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like '工作成果*.xlsx' -or $_.Name -like '*work-stats*.json' } |
+            Sort-Object LastWriteTime -Descending) | Select-Object -First 1
+        Write-Host '  這台電腦沒有「工作成果統計」工具，可以改用公司電腦產生的統計檔（工作成果_*.xlsx 或 JSON）。'
+        Write-Host '  把檔案拖曳到這個視窗後按 Enter（或貼上檔案路徑）。' -ForegroundColor Gray
+        if ($latest) { Write-Host "  直接按 Enter：用 input 資料夾裡的「$($latest.Name)」" -ForegroundColor Gray }
+        elseif (Test-Path 'data\work-stats.json') { Write-Host '  直接按 Enter：沿用上次匯入的統計' -ForegroundColor Gray }
+        $statsFile = (Read-Host '  統計檔').Trim().Trim('"').Trim("'").Trim()
+        if ($statsFile -eq '' -and $latest) { $statsFile = $latest.FullName }
+        if ($statsFile -eq '' -and -not (Test-Path 'data\work-stats.json')) {
+            Write-Host '  沒有統計檔。請在公司電腦執行「工作成果統計」的「產生報表.bat」，把 報表\工作成果_*.xlsx 帶回來放進 input 資料夾。' -ForegroundColor Yellow
+            Read-Host "`n  按 Enter 回到選單"
+            continue
+        }
+        if ($statsFile -ne '') {
+            if (-not (Test-Path -LiteralPath $statsFile -PathType Leaf) -or ([IO.Path]::GetExtension($statsFile) -notin '.xlsx', '.json')) {
+                Write-Host "  找不到檔案，或不是 .xlsx / .json：$statsFile" -ForegroundColor Yellow
+                Read-Host "`n  按 Enter 回到選單"
+                continue
+            }
+            $runArgs = "-Stats `"$statsFile`""
+        }
     }
     if ($a.Busy -and (Get-Process ResumeSiteBuilder -ErrorAction SilentlyContinue)) {
         Write-Host '  後台還開著，請先關掉「履歷後台」那個黑色視窗，再試一次。' -ForegroundColor Yellow
@@ -126,7 +151,7 @@ while ($true) {
 
     # 在新視窗執行；需要等的就等它結束再回到選單
     $argList = "-NoProfile -ExecutionPolicy Bypass -File `"$root\scripts\$($a.Script)`""
-    if ($a.Args) { $argList += " $($a.Args)" }
+    if ($runArgs) { $argList += " $runArgs" }
     # 一律在新視窗執行，小幫手馬上回到選單，可以繼續輸入
     $job = Start-Process $ps -ArgumentList $argList -WorkingDirectory $root -PassThru
     if ($a.Busy) { $script:busyJob = $job; $script:busyName = $a.Name }

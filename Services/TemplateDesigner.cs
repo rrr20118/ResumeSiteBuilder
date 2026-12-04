@@ -152,7 +152,8 @@ internal static class DesignPrompts
        不可把範例資料寫死在 HTML 或 JS 中。陣列為空或字串為空時，隱藏對應區塊或欄位。
     4. 可用的佔位符只有：{{PAGE_TITLE}}（<title> 內）、{{META_DESCRIPTION}}（meta description）、
        {{GENERATED_AT}}（最後更新日期）、{{PHOTO_URL}}（大頭照檔名；可能是空字串，非空時才顯示 <img>，
-       建議用 <body data-photo="{{PHOTO_URL}}"> 再由 JS 讀取）。
+       建議用 <body data-photo="{{PHOTO_URL}}"> 再由 JS 讀取；後台預覽時會是 data:image/... 網址，
+       所以照片不能用只允許 http/https 的連結檢查，data:image/ 開頭或相對檔名都要能顯示）。
        {{PDF_URL}}（PDF 履歷檔名，可能是空字串；非空時顯示「下載 PDF 履歷」連結）。不可使用其他 {{ }}。
     5. 安全：資料一律用 textContent / createTextNode 插入，禁止把資料放進 innerHTML / outerHTML / insertAdjacentHTML / document.write。
        連結只允許 http:、https:、mailto:（用 new URL() 檢查），外部連結加 target="_blank" rel="noopener noreferrer"。

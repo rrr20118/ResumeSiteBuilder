@@ -49,7 +49,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-700 antialiased transition-colors duration-300 dark:bg-slate-950 dark:text-slate-300">
+<body data-photo="{{PHOTO_URL}}" class="min-h-screen bg-slate-50 text-slate-700 antialiased transition-colors duration-300 dark:bg-slate-950 dark:text-slate-300">
   <div aria-hidden="true" class="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[520px] bg-gradient-to-b from-indigo-100/80 via-violet-50/40 to-transparent dark:from-indigo-950/50 dark:via-slate-950/0"></div>
 
   <header class="sticky top-0 z-40 border-b border-slate-200/70 bg-white/75 backdrop-blur-md dark:border-slate-800/70 dark:bg-slate-950/70">
@@ -162,6 +162,14 @@
         return ['http:', 'https:', 'mailto:'].indexOf(url.protocol) >= 0 ? url.href : null;
       } catch (e) { return null; }
     }
+    // 大頭照：發布時是檔名（photo.jpg），後台預覽時是 data:image 網址
+    function photoSrc(u) {
+      if (!has(u)) return null;
+      u = u.trim();
+      if (/^data:image\//i.test(u)) return u;
+      if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return /^https?:/i.test(u) ? u : null;
+      return u;
+    }
     function initials(name) {
       if (!has(name)) return '?';
       if (/[㐀-鿿]/.test(name)) return name.trim().slice(0, 1);
@@ -233,9 +241,12 @@
       if (arr(basics.languages).length) meta.push(h('span', { class: 'inline-flex items-center gap-1.5' }, icon('globe'), basics.languages.join('、')));
       var links = arr(data.links).map(function (l, i) { return linkButton(l, i === 0 ? 'primary' : 'default'); }).filter(Boolean);
 
+      var photo = photoSrc(document.body.getAttribute('data-photo'));
       document.getElementById('hero').append(
         h('div', { class: 'flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8' },
-          h('div', { class: 'flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-3xl font-bold text-white shadow-lg shadow-indigo-500/30 sm:h-24 sm:w-24', 'aria-hidden': 'true' }, initials(basics.name)),
+          photo
+            ? h('img', { src: photo, alt: basics.name || '', class: 'h-24 w-24 shrink-0 rounded-3xl object-cover shadow-lg shadow-indigo-500/30 ring-4 ring-white dark:ring-slate-900 sm:h-28 sm:w-28' })
+            : h('div', { class: 'flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-3xl font-bold text-white shadow-lg shadow-indigo-500/30 sm:h-24 sm:w-24', 'aria-hidden': 'true' }, initials(basics.name)),
           h('div', { class: 'min-w-0' },
             has(basics.title) ? h('p', { class: 'text-sm font-semibold text-indigo-600 dark:text-indigo-400' }, basics.title) : null,
             h('h1', { class: 'mt-1 text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl' }, basics.name),

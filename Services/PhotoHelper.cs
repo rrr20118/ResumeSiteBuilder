@@ -11,6 +11,48 @@ public static class PhotoHelper
     public static string? Find(string directory)
         => Extensions.Select(e => Path.Combine(directory, "photo." + e)).FirstOrDefault(File.Exists);
 
+    /// <summary>
+    /// 從 PDF 履歷前兩頁挑出最像大頭照的圖片（直式或接近正方形、夠大、不是整頁背景），存成 inputDir/photo.jpg 或 .png。
+    /// 已經有 photo.* 時不動；找不到合適圖片時回傳 null。
+    /// </summary>
+    public static string? ExtractFromPdf(string pdfPath, string inputDir)
+    {
+        if (Find(inputDir) is not null) return null;
+        try
+        {
+            using var doc = UglyToad.PdfPig.PdfDocument.Open(pdfPath);
+            UglyToad.PdfPig.Content.IPdfImage? best = null;
+            double bestArea = 0;
+            foreach (var page in doc.GetPages().Take(2))
+            {
+                var pageArea = page.Width * page.Height;
+                foreach (var img in page.GetImages())
+                {
+                    if (img.IsImageMask || img.WidthInSamples < 80 || img.HeightInSamples < 80) continue;
+                    var b = img.BoundingBox;
+                    if (b.Width <= 0 || b.Height <= 0) continue;
+                    var ratio = b.Height / b.Width;              // 大頭照：高 ÷ 寬約 0.75～1.8
+                    if (ratio < 0.75 || ratio > 1.8) continue;
+                    var area = b.Width * b.Height;
+                    if (pageArea > 0 && area > pageArea * 0.35) continue; // 太大多半是背景或整頁掃描
+                    if (area > bestArea) { best = img; bestArea = area; }
+                }
+                if (best is not null) break;                      // 第一頁有就用第一頁的
+            }
+            if (best is null) return null;
+
+            var raw = best.RawMemory.ToArray();
+            string path;
+            if (raw.Length > 3 && raw[0] == 0xFF && raw[1] == 0xD8)
+                File.WriteAllBytes(path = Path.Combine(inputDir, "photo.jpg"), raw);
+            else if (best.TryGetPng(out var png))
+                File.WriteAllBytes(path = Path.Combine(inputDir, "photo.png"), png);
+            else return null;
+            return path;
+        }
+        catch (Exception) { return null; } // 取照片失敗不影響履歷解析
+    }
+
     public static (string FileName, bool StrippedMetadata) CopyToOutput(string source, string outputDir)
     {
         var ext = Path.GetExtension(source).ToLowerInvariant();

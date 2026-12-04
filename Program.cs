@@ -103,9 +103,14 @@ try
         var current = store.LoadProfile() ?? throw new InvalidOperationException("還沒有履歷資料：請先執行 dotnet run 解析履歷，再掃描工作成果。");
         var scanner = new WorkScanner(settings, root);
 
-        ConsoleUi.Step(1, 3, "執行工作成果統計（只在本機，不會送出程式碼）");
-        ConsoleUi.Info($"工具：{AppPaths.Display(root, scanner.ToolDir)}");
-        var stats = await scanner.RunStatsToolAsync(Path.Combine(store.DataDir, "work-stats.json"), cts.Token);
+        ConsoleUi.Step(1, 3, cli.StatsFile is null && scanner.HasTool ? "執行工作成果統計（只在本機，不會送出程式碼）" : "讀取工作成果統計檔（只在本機，不會送出程式碼）");
+        WorkStats stats;
+        try
+        {
+            (stats, var source) = await scanner.GetStatsAsync(Path.Combine(store.DataDir, "work-stats.json"), cli.StatsFile, cts.Token);
+            ConsoleUi.Info($"來源：{source}");
+        }
+        catch (IOException ex) { ConsoleUi.Error(ex.Message); return 1; }
         var groups = scanner.Group(stats);
         ConsoleUi.Ok($"{stats.Totals.Projects} 個 repo → 合併為 {groups.Count} 個專案｜{stats.Totals.Commits} 筆 commit｜新增 {stats.Totals.NewPages} 頁、修改既有 {stats.Totals.ModifiedPages} 頁");
         foreach (var g in groups) ConsoleUi.Dim($"{g.Id}  {g.Score,6:0.0} 分  {g.PublicName}｜{g.Summary}");
@@ -114,11 +119,19 @@ try
         var gatherWarnings = new List<string>();
         var personal = scanner.GatherPersonal(gatherWarnings);
         foreach (var p in personal) ConsoleUi.Dim($"{p.Id}  個人專案  {p.Setting.Name}｜{(p.Period == "" ? "期間未知" : p.Period)}｜不計入公司經歷");
+        var hash = scanner.Fingerprint(groups, personal);
+        if (WorkScanner.ReuseIfUnchanged(store, hash, cli.Force) is { } same)
+        {
+            ConsoleUi.Ok($"統計跟上次掃描（{same.GeneratedAt:yyyy-MM-dd HH:mm}）一樣，這段期間沒有新進度：沿用上次的建議，不呼叫 AI。");
+            ConsoleUi.Dim(same.AppliedAt is { } at ? $"上次的建議已在 {at:yyyy-MM-dd HH:mm} 套用過。" : "上次的建議還沒套用，可以到後台「掃描建議」勾選。");
+            ConsoleUi.Dim("一定要請 AI 重新寫一次：dotnet run -- --scan-work --force");
+            return 0;
+        }
         var suggestions = await scanner.SuggestAsync(Llm(), current, stats, groups, personal, cts.Token);
         suggestions.Warnings.InsertRange(0, gatherWarnings);
 
         ConsoleUi.Step(3, 3, "儲存建議");
-        WorkScanner.Save(store, suggestions);
+        WorkScanner.SaveNew(store, suggestions, hash);
         foreach (var p in suggestions.Projects) ConsoleUi.Ok($"{p.Project.Name}（{p.Project.Period}）— {p.Reason}");
         foreach (var p in suggestions.Personal) ConsoleUi.Ok($"[個人專案] {p.Project.Name}（{p.Project.Period}）— {p.Reason}");
         if (suggestions.Experience is not null) ConsoleUi.Info($"經歷「{suggestions.Experience.Company}」：建議 {suggestions.Experience.Suggested.Count} 項成果");
@@ -176,6 +189,8 @@ try
         if (string.IsNullOrWhiteSpace(resumeText)) { ConsoleUi.Error("履歷檔案是空的。"); return 1; }
         var isPdf = inputPath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
         ConsoleUi.Ok($"已讀取 {AppPaths.Display(root, inputPath)}（{(isPdf ? "PDF 已轉為文字，" : "")}{resumeText.Length:N0} 字元）");
+        if (isPdf && PhotoHelper.ExtractFromPdf(inputPath, Path.GetDirectoryName(inputPath)!) is { } extracted)
+            ConsoleUi.Ok($"已從 PDF 取出大頭照 → {AppPaths.Display(root, extracted)}（不滿意可以換成自己的 photo.jpg）");
 
         // 送出前個資檢查：避免手機 / 身分證字號被傳到外部推論服務
         // 履歷裡的手機只存在本機 data/private.json，給「投遞版 PDF」用；不會送給 AI、不會出現在網站

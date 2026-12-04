@@ -293,13 +293,16 @@
   async function loadSuggestions() {
     try { const r = await api('/api/suggestions'); suggestions = (await r.json()).suggestions; } catch (e) { }
   }
-  async function runScan() {
+  async function runScan(force) {
     scanning = true; renderScan(); setStatus('掃描工作成果中（統計在本機執行，AI 只收到統計數字）…');
     try {
-      const r = await api('/api/scan', { json: { profile: state.profile } });
+      const r = await api('/api/scan', { json: { profile: state.profile, force: force === true } });
       const res = await r.json();
       if (!res.ok) { alert(res.error || '掃描失敗'); setStatus('掃描失敗：' + (res.error || ''), true); }
-      else { suggestions = res.suggestions; setStatus('已產生建議：勾選要的項目後按「套用」'); }
+      else {
+        suggestions = res.suggestions;
+        setStatus(suggestions.unchanged ? '統計跟上次掃描一樣，這段期間沒有新進度（沒有呼叫 AI）' : '已產生建議：勾選要的項目後按「套用」');
+      }
     } catch (e) { if (e.message !== '401') setStatus('掃描失敗：' + e.message, true); }
     finally { scanning = false; if (currentTab === 'scan') renderScan(); }
   }
@@ -311,24 +314,33 @@
     const intro = card(null,
       h('p', { class: 'mb-3 text-sm text-slate-600' }, '讀取「工作成果統計」的結果，由 AI 挑出最值得放的 3–5 個專案，並更新經歷的數字與技能。'),
       h('p', { class: 'mb-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800' }, '🔒 統計在電腦本機執行。AI 只會收到匿名專案名稱與數字，不會收到程式碼、commit 說明或資料庫。'),
-      h('button', { class: 'w-full rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: scanning || null, onclick: runScan },
+      h('button', { class: 'w-full rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: scanning || null, onclick: () => runScan(false) },
         scanning ? '掃描中…（約 1 分鐘）' : suggestions ? '🔄 重新掃描' : '🔍 掃描工作成果'));
     if (!suggestions) { fill(ed, intro); return; }
 
     const s = suggestions;
-    const sel = { projects: new Set(s.projects.map(p => p.id)), personal: new Set((s.personal || []).map(p => p.id)), exp: !!s.experience, skills: new Set(s.skills.map((_, i) => i)) };
-    const names = new Set((state.profile.projects || []).map(p => p.name));
+    // 跟目前的履歷比對：已經在履歷上、數字也一樣的不再預設勾選
+    const cmp = scanCompare(s, state.profile);
+    const sel = {
+      projects: new Set(s.projects.filter(p => cmp.proj(p).state !== 'same').map(p => p.id)),
+      personal: new Set((s.personal || []).filter(p => cmp.proj(p).state !== 'same').map(p => p.id)),
+      exp: !!s.experience && !cmp.expSame, skills: new Set(cmp.skills.map((_, i) => i)),
+    };
+    const anything = sel.projects.size + sel.personal.size + (sel.exp ? 1 : 0) + sel.skills.size > 0;
 
-    const projCard = (p, i, set) => h('label', { class: 'mb-3 flex gap-3 rounded-xl border border-slate-200 p-3' },
-      check(true, on => on ? set.add(p.id) : set.delete(p.id)),
+    const badge = c => c.state === 'same' ? h('p', { class: 'mt-1 text-xs font-semibold text-emerald-700' }, '✓ 已在履歷上，沒有變化（預設不勾選）')
+      : c.state === 'updated' ? h('p', { class: 'mt-1 text-xs text-amber-700' }, '履歷已有這個專案，有更新：' + c.changes.join('、') + '（套用時會取代「' + c.cur.name + '」）')
+      : h('p', { class: 'mt-1 text-xs text-indigo-700' }, '🆕 履歷上還沒有');
+    const projCard = (p, i, set) => h('label', { class: 'mb-3 flex gap-3 rounded-xl border border-slate-200 p-3' + (set.has(p.id) ? '' : ' opacity-60') },
+      check(set.has(p.id), on => on ? set.add(p.id) : set.delete(p.id)),
       h('div', { class: 'min-w-0 flex-1' },
         h('p', { class: 'font-semibold' }, (i + 1) + '. ' + p.project.name, h('span', { class: 'ml-2 text-xs font-normal text-slate-500' }, p.project.period)),
+        badge(cmp.proj(p)),
         h('p', { class: 'mt-1 text-sm text-indigo-700' }, '💡 ' + p.reason),
         h('p', { class: 'mt-1 text-xs text-slate-400' }, p.stats),
         h('p', { class: 'mt-2 text-sm text-slate-700' }, p.project.background),
         h('ul', { class: 'mt-1 list-disc space-y-0.5 pl-5 text-sm text-slate-600' }, (p.project.achievements || []).map(a => h('li', null, a))),
-        h('p', { class: 'mt-1 text-xs text-slate-500' }, '技術：' + (p.project.techStack || []).join('、')),
-        names.has(p.project.name) ? h('p', { class: 'mt-1 text-xs text-amber-700' }, '履歷已有同名專案，套用時會取代') : null));
+        h('p', { class: 'mt-1 text-xs text-slate-500' }, '技術：' + (p.project.techStack || []).join('、'))));
     const projCards = s.projects.map((p, i) => projCard(p, i, sel.projects));
     const personal = (s.personal || []).length ? card('個人專案（不計入公司經歷）',
       h('p', { class: 'mb-3 text-xs text-slate-500' }, '業餘作品，會排在公司專案之後。內容已標示為 AI 協作開發，面試時請準備好說明你負責的部分。'),
@@ -340,40 +352,88 @@
     const list = (title, items, cls) => h('div', { class: 'min-w-0 flex-1' }, h('p', { class: 'mb-1 text-xs font-semibold text-slate-500' }, title),
       h('ul', { class: 'list-disc space-y-0.5 pl-5 text-sm ' + cls }, (items || []).map(x => h('li', null, x))));
     const exp = s.experience ? card('經歷「' + s.experience.company + '」的主要成果',
-      h('label', { class: 'flex gap-3' }, check(true, on => sel.exp = on),
+      cmp.expSame ? h('p', { class: 'mb-2 text-xs font-semibold text-emerald-700' }, '✓ 數字跟目前履歷一樣，只是寫法不同（預設不勾選）') : null,
+      h('label', { class: 'flex gap-3' }, check(sel.exp, on => sel.exp = on),
         h('div', { class: 'flex min-w-0 flex-1 flex-col gap-3 sm:flex-row' },
           list('目前', s.experience.current, 'text-slate-400 line-through decoration-slate-300'),
           list('建議改成', s.experience.suggested, 'text-slate-700')))) : null;
 
-    const skills = s.skills.length ? card('技能：新增統計中有、但履歷還沒寫的技術',
-      s.skills.map((c, i) => h('label', { class: 'mb-2 flex gap-3' }, check(true, on => on ? sel.skills.add(i) : sel.skills.delete(i)),
+    const skills = cmp.skills.length ? card('技能：新增統計中有、但履歷還沒寫的技術',
+      cmp.skills.map((c, i) => h('label', { class: 'mb-2 flex gap-3' }, check(true, on => on ? sel.skills.add(i) : sel.skills.delete(i)),
         h('span', { class: 'text-sm' }, h('b', null, c.category + '：'), c.skills.join('、'))))) : null;
 
     const warn = s.warnings && s.warnings.length ? h('div', { class: 'mb-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-800' },
       h('p', { class: 'mb-1 font-semibold' }, '⚠ 請確認'), h('ul', { class: 'list-disc pl-5' }, s.warnings.map(w => h('li', null, w)))) : null;
 
-    const apply = h('button', { class: 'w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white active:bg-emerald-700', onclick: () => applySelected(sel) }, '✅ 套用勾選的項目');
+    const apply = h('button', { class: 'w-full rounded-xl bg-emerald-600 py-3 font-semibold text-white active:bg-emerald-700', onclick: () => applySelected(sel, cmp) }, '✅ 套用勾選的項目');
+
+    const unchanged = s.unchanged ? h('div', { class: 'mb-4 rounded-xl bg-slate-100 p-3 text-sm text-slate-700' },
+      h('p', null, '統計跟上次掃描一樣，這段期間沒有新進度，所以沒有再請 AI 寫一次（下面是上次的建議）。'),
+      h('button', { class: 'mt-2 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 disabled:opacity-50', disabled: scanning || null, onclick: () => runScan(true) }, '仍要請 AI 重新寫一次')) : null;
+    const upToDate = !anything ? h('div', { class: 'mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800' },
+      h('p', { class: 'font-semibold' }, '✅ 履歷已是最新'),
+      h('p', { class: 'mt-1 text-xs' }, '建議裡的專案和數字都已經在履歷上，沒有需要更新的項目。' + (s.appliedAt ? '（上次套用：' + new Date(s.appliedAt).toLocaleString() + '）' : ''))) : null;
+    const body = [card('建議放進履歷的專案（依值得放的程度排序）', projCards, others), personal, exp, skills, apply];
 
     fill(ed, intro,
       h('p', { class: 'mb-3 text-xs text-slate-500' }, '產生於 ' + new Date(s.generatedAt).toLocaleString() + '｜' + s.source + '｜統計：' + s.totals.projects + ' 個 repo、新增 ' + s.totals.newPages + ' 頁、修改 ' + s.totals.modifiedPages + ' 頁'),
-      warn,
-      card('建議放進履歷的專案（依值得放的程度排序）', projCards, others),
-      personal, exp, skills, apply,
+      unchanged, upToDate, warn,
+      anything ? body : h('details', null, h('summary', { class: 'mb-3 cursor-pointer text-sm text-slate-500' }, '看這次的建議內容（仍可勾選套用）'), body),
       h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '履歷上的專案最多 ' + (meta.maxProjects || 5) + ' 個（公司 → 個人 → 原有的），超過的舊專案會移除。套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
   }
 
-  function applySelected(sel) {
+  // 掃描建議 ↔ 目前履歷的比對（只比數字與期間；AI 每次寫法不同，文字不同不算變化）
+  function scanCompare(s, prof) {
+    const nums = t => new Set((String(t || '').match(/\d[\d,]*(?:\.\d+)?/g) || []).map(n => n.replace(/,/g, '')));
+    const text = p => [p.background, p.architecture].concat(p.achievements || []).join(' ');
+    const applied = s.appliedNames || {};
+    const cache = new Map();
+    function proj(sug) {
+      if (cache.has(sug.id + sug.key)) return cache.get(sug.id + sug.key);
+      const want = applied[sug.key];
+      const list = prof.projects || [];
+      const cur = (want && list.find(x => x.name === want)) || list.find(x => x.name === sug.project.name);
+      let r;
+      if (!cur) r = { state: 'new' };
+      else {
+        const have = nums(text(cur));
+        const changes = [];
+        const fresh = [...nums(text(sug.project))].filter(n => !have.has(n));
+        if (fresh.length) changes.push('新數字 ' + fresh.join('、'));
+        if ((sug.project.period || '') !== (cur.period || '')) changes.push('期間 ' + (cur.period || '（空）') + ' → ' + sug.project.period);
+        r = changes.length ? { state: 'updated', cur, changes } : { state: 'same', cur };
+      }
+      cache.set(sug.id + sug.key, r);
+      return r;
+    }
+    let expSame = false;
+    if (s.experience && prof.experience[s.experience.index]) {
+      const have = nums((prof.experience[s.experience.index].highlights || []).join(' '));
+      expSame = [...nums(s.experience.suggested.join(' '))].every(n => have.has(n));
+    }
+    const owned = new Set(prof.skillCategories.flatMap(c => c.skills.map(k => k.toLowerCase())));
+    const skills = s.skills.map(c => ({ category: c.category, skills: c.skills.filter(k => !owned.has(k.toLowerCase())) })).filter(c => c.skills.length);
+    return { proj, expSame, skills };
+  }
+
+  function applySelected(sel, cmp) {
     const s = suggestions, prof = state.profile;
     const done = [];
     const clone = p => JSON.parse(JSON.stringify(p.project));
-    const picked = s.projects.filter(p => sel.projects.has(p.id)).map(clone);
-    const mine = (s.personal || []).filter(p => sel.personal.has(p.id)).map(clone);
+    const pickedSug = s.projects.filter(p => sel.projects.has(p.id));
+    const mineSug = (s.personal || []).filter(p => sel.personal.has(p.id));
+    const picked = pickedSug.map(clone);
+    const mine = mineSug.map(clone);
+    const appliedNames = {};
     if (picked.length || mine.length) {
-      // 順序：公司專案 → 個人專案 → 其他原有的（例如培訓專題）；同名的會被取代
+      // 順序：公司專案 → 個人專案 → 其他原有的（例如培訓專題）；同一個專案（同名，或上次套用時的名稱）會被取代
       // 總數最多 meta.maxProjects 個（預設 5）：公司專案先讓位給個人專案，剩下的位置才留給原有的
       const cap = meta.maxProjects || 5;
       const company = picked.slice(0, Math.max(1, cap - mine.length));
-      const newNames = new Set(company.concat(mine).map(p => p.name));
+      const usedSug = pickedSug.slice(0, company.length).concat(mineSug);
+      usedSug.forEach(p => { if (p.key) appliedNames[p.key] = p.project.name; });
+      const newNames = new Set(company.concat(mine).map(p => p.name)
+        .concat(usedSug.map(p => cmp.proj(p).cur).filter(Boolean).map(c => c.name)));
       const old = (prof.projects || []).filter(p => !newNames.has(p.name));
       const all = company.concat(mine, old);
       prof.projects = all.slice(0, cap);
@@ -388,7 +448,7 @@
       done.push('經歷成果');
     }
     let skillN = 0;
-    s.skills.forEach((c, i) => {
+    cmp.skills.forEach((c, i) => {
       if (!sel.skills.has(i)) return;
       const hit = prof.skillCategories.find(x => x.category === c.category);
       if (hit) c.skills.forEach(k => { if (!hit.skills.includes(k)) { hit.skills.push(k); skillN++; } });
@@ -396,6 +456,8 @@
     });
     if (skillN) done.push(skillN + ' 項技能');
     if (!done.length) { alert('沒有勾選任何項目。'); return; }
+    // 記下套用過哪些專案，下次掃描才認得出「已在履歷上」（失敗不影響套用）
+    api('/api/suggestions/applied', { json: { names: appliedNames } }).then(r => r.json()).then(res => { if (res.ok) suggestions = res.suggestions; }).catch(() => { });
     markDirty(); currentTab = 'projects'; renderTabs(); renderEditor();
     setStatus('已套用：' + done.join('、') + '。確認內容後按「儲存並發布」');
   }

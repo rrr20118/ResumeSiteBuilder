@@ -22,6 +22,10 @@ public sealed class CliOptions
     public bool ResetToken { get; private set; }
     public bool NoPdf { get; private set; }
     public bool ScanWork { get; private set; }
+    /// <summary>--stats：用現成的統計檔（report.js 的 JSON 或 Excel），不執行統計工具</summary>
+    public string? StatsFile { get; private set; }
+    /// <summary>--force：統計沒變也重新請 AI 產生建議</summary>
+    public bool Force { get; private set; }
     public string? Tab { get; private set; }
     public string? Error { get; private set; }
 
@@ -60,6 +64,8 @@ public sealed class CliOptions
                 case "--reset-token": o.ResetToken = true; break;
                 case "--no-pdf": o.NoPdf = true; break;
                 case "--scan-work": o.ScanWork = true; break;
+                case "--stats": o.StatsFile = Next(); o.ScanWork = true; break;
+                case "--force": o.Force = true; break;
                 case "--tab": o.Tab = Next()?.Trim().ToLowerInvariant(); break;
                 default: o.Error ??= $"無法辨識的參數：{a}"; break;
             }
@@ -104,6 +110,8 @@ public sealed class CliOptions
               --privacy <模式>   mask（遮罩，預設）| warn（只警告）| strict（發現個資即中止）
               --no-pdf           不產出 PDF
               --scan-work        掃描工作成果統計，由 AI 挑出值得放的專案並更新經歷數字（只送統計數字，不送程式碼），結果到後台「掃描建議」勾選套用
+              --stats <檔案>     搭配 --scan-work：改用現成的統計檔（公司電腦產生的 工作成果_*.xlsx 或 report.js --json 的 JSON），不需要統計工具
+              --force            搭配 --scan-work：統計跟上次一樣時也重新請 AI 產生建議（預設沿用上次的建議，不呼叫 AI）
 
         後台（在電腦或手機上編輯履歷，儲存後自動重新產出網頁與 PDF）：
               --admin            啟動本機後台 http://localhost:5080

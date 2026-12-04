@@ -45,7 +45,8 @@ public static class AdminServer
     private const string PreviewShim =
         "<script>try{window.localStorage.getItem('x')}catch(e){var m={};Object.defineProperty(window,'localStorage',{value:{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]}}})}</script>";
 
-    private sealed record EditBody(ResumeProfile? Profile, PrivateContact? Private, string? Template, string? Variant);
+    private sealed record EditBody(ResumeProfile? Profile, PrivateContact? Private, string? Template, string? Variant, bool? Force = null);
+    private sealed record AppliedBody(Dictionary<string, string>? Names);
     private sealed record TailorBody(ResumeProfile? Profile, PrivateContact? Private, string? JobDescription, string? Company, string? JobTitle);
 
     public static async Task<int> RunAsync(AppSettings settings, string root, CliOptions cli, ProfileStore store,
@@ -134,6 +135,13 @@ public static class AdminServer
 
         // ── 掃描工作成果 → 建議（只送統計數字給 AI；結果由前端勾選後才套用到編輯中的履歷）──
         app.MapGet("/api/suggestions", () => Results.Json(new { suggestions = WorkScanner.Load(store) }, Json));
+        // 按「套用」後記下哪些專案放進履歷（下次掃描用來判斷「已在履歷上」）
+        app.MapPost("/api/suggestions/applied", async (HttpContext ctx) =>
+        {
+            var body = await ReadJson<AppliedBody>(ctx);
+            var s = WorkScanner.MarkApplied(store, body?.Names ?? new());
+            return s is null ? Results.NotFound() : Results.Json(new { ok = true, suggestions = s }, Json);
+        });
         var scanLock = new SemaphoreSlim(1, 1);
         app.MapPost("/api/scan", async (HttpContext ctx) =>
         {
@@ -147,8 +155,9 @@ public static class AdminServer
                 profile.Normalize();
                 ConsoleUi.Info($"[{DateTime.Now:HH:mm:ss}] 後台：掃描工作成果中…");
                 client = LlmClientFactory.Create(settings, cli.Mock, cli.MockRetryDemo);
-                var s = await new WorkScanner(settings, root).ScanAsync(client, profile, store, ct);
-                ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台：已產生 {s.Projects.Count} 個專案建議");
+                var s = await new WorkScanner(settings, root).ScanAsync(client, profile, store, body?.Force == true, ct);
+                ConsoleUi.Ok(s.Unchanged ? $"[{DateTime.Now:HH:mm:ss}] 後台：統計跟上次一樣，沿用上次的建議（沒有呼叫 AI）"
+                                         : $"[{DateTime.Now:HH:mm:ss}] 後台：已產生 {s.Projects.Count} 個專案建議");
                 return Results.Json(new { ok = true, suggestions = s }, Json);
             }
             catch (Exception ex) when (ex is IOException or LlmException or LlmConfigurationException or InvalidOperationException)

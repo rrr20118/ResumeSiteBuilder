@@ -267,7 +267,9 @@
       }
 
       const basics = data.basics || {};
-      const photoUrl = safeUrl(document.body.getAttribute('data-photo'));
+      // 後台預覽時照片是 data:image 網址，safeUrl 會擋掉，要另外放行
+      const rawPhoto = (document.body.getAttribute('data-photo') || '').trim();
+      const photoUrl = /^data:image\//i.test(rawPhoto) ? rawPhoto : safeUrl(rawPhoto);
       const pdfUrl = safeUrl(document.body.getAttribute('data-pdf'));
       const generatedAt = document.body.getAttribute('data-generated');
 
