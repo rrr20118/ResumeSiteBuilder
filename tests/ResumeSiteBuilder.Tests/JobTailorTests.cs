@@ -285,4 +285,37 @@ public class DetectTechTests
         }
         finally { dir.Delete(recursive: true); }
     }
+
+    [Fact]
+    public void 偵測得到Python專案的技術()
+    {
+        var dir = Directory.CreateTempSubdirectory("rsb-py-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "requirements.txt"), "# 註解\nfastapi>=0.1\nqdrant-client>=1\nnumpy\n");
+            File.WriteAllText(Path.Combine(dir.CreateSubdirectory("deploy").FullName, "requirements.txt"), "llama-cpp-python[server]>=0.3\n");
+            File.WriteAllText(Path.Combine(dir.FullName, "train.py"), "import torch\nfrom peft import LoraConfig\n");
+            Assert.Equal(["Python", "Qdrant", "FastAPI", "PyTorch", "PEFT", "llama.cpp"], WorkScanner.DetectTech(dir.FullName));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void README尚未執行的部分一定會附上()
+    {
+        var dir = Directory.CreateTempSubdirectory("rsb-readme-");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, "README.md"),
+                "# 範例\n[![CI](x)](y)\n這是簡介。\n## 功能\n" + string.Concat(Enumerable.Repeat("- 一個很長的功能說明\n", 400)) + "## 成效\n> 尚未執行：訓練\n");
+            var text = WorkScanner.ReadmeHighlights(dir.FullName);
+            Assert.Contains("這是簡介。", text);
+            Assert.DoesNotContain("[![", text);
+            Assert.Contains("尚未執行：訓練", text);
+            Assert.Equal(["完成模型微調"], WorkScanner.OverClaims(text, ["完成模型微調", "設計微調流程", null]));
+            Assert.Empty(WorkScanner.OverClaims("# 一般專案", ["完成模型微調"]));
+            Assert.True(text.Length < 2700);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 }

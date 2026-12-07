@@ -45,9 +45,10 @@ public static class AdminServer
     private const string PreviewShim =
         "<script>try{window.localStorage.getItem('x')}catch(e){var m={};Object.defineProperty(window,'localStorage',{value:{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]}}})}</script>";
 
-    private sealed record EditBody(ResumeProfile? Profile, PrivateContact? Private, string? Template, string? Variant, bool? Force = null);
+    private sealed record EditBody(ResumeProfile? Profile, PrivateContact? Private, string? Template, string? Variant, bool? Force = null, string? PdfTemplate = null);
+    private sealed record PdfDesignBody(ResumeProfile? Profile, List<string>? Images, string? Html, string? Label, string? Note);
     private sealed record AppliedBody(Dictionary<string, string>? Names);
-    private sealed record TailorBody(ResumeProfile? Profile, PrivateContact? Private, string? JobDescription, string? Company, string? JobTitle);
+    private sealed record TailorBody(ResumeProfile? Profile, PrivateContact? Private, string? JobDescription, string? Company, string? JobTitle, string? PdfTemplate = null);
 
     public static async Task<int> RunAsync(AppSettings settings, string root, CliOptions cli, ProfileStore store,
         string inputPath, string outputDir, CancellationToken ct)
@@ -118,6 +119,8 @@ public static class AdminServer
                 @private = store.LoadPrivate(),
                 template = current,
                 templates = ListTemplates(root),
+                pdfTemplate = store.LoadPdfTemplateName() is { } pt && PdfTemplates.Exists(root, pt) ? pt : PdfTemplates.Default,
+                pdfTemplates = PdfTemplates.List(root),
                 hasPhoto = PhotoHelper.Find(inputDir) is not null,
                 files = PublishedFiles(outputDir, store, settings),
                 backups = store.ListBackups(),
@@ -227,7 +230,7 @@ public static class AdminServer
             {
                 var contact = body.Private ?? store.LoadPrivate();
                 var result = await new Publisher(settings, root).ExportTailoredPdfAsync(profile, contact, inputDir, outputDir, store, mode,
-                    Path.Combine(JobTailor.Dir(store), name), ct);
+                    Path.Combine(JobTailor.Dir(store), name), ct, body.PdfTemplate);
                 ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台：已產生投遞專用 PDF {name}");
                 return Results.Json(new
                 {
@@ -258,6 +261,64 @@ public static class AdminServer
             return Results.Json(new { ok = true, pdfs = JobTailor.ListPdfs(store) }, Json);
         });
 
+        // ── PDF 模板：上傳範本（圖片或 HTML；PDF 由瀏覽器先轉成圖片）→ AI 照風格設計 → 實際印成 PDF 檢查 ──
+        var designLock = new SemaphoreSlim(1, 1);
+        app.MapPost("/api/pdf-template", async (HttpContext ctx) =>
+        {
+            if (!await designLock.WaitAsync(0, ct)) return Results.Json(new { ok = false, error = "已經在設計中，請稍候。" }, Json, statusCode: 409);
+            ILlmClient? client = null;
+            try
+            {
+                var body = await ReadJson<PdfDesignBody>(ctx);
+                var profile = body?.Profile ?? store.LoadProfile();
+                if (body is null || profile is null) return Results.Json(new { ok = false, error = "還沒有履歷資料。" }, Json, statusCode: 400);
+                profile.Normalize();
+                var images = new List<ImageAttachment>();
+                foreach (var url in body.Images ?? [])
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(url ?? "", "^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$");
+                    if (!m.Success) return Results.Json(new { ok = false, error = "範本圖片格式不正確。" }, Json, statusCode: 400);
+                    images.Add(new ImageAttachment(m.Groups[1].Value, Convert.FromBase64String(m.Groups[2].Value), $"範本 {images.Count + 1}"));
+                }
+                if (images.Count == 0 && string.IsNullOrWhiteSpace(body.Html) && string.IsNullOrWhiteSpace(body.Note))
+                    return Results.Json(new { ok = false, error = "請先選擇範本檔案，或寫下想要的樣子。" }, Json, statusCode: 400);
+                var browser = HeadlessBrowser.Find(settings.Design.BrowserPath)
+                    ?? throw new InvalidOperationException("找不到 Edge / Chrome，無法產生 PDF。");
+
+                ConsoleUi.Info($"[{DateTime.Now:HH:mm:ss}] 後台：設計 PDF 模板中…");
+                client = LlmClientFactory.Create(settings, cli.Mock, cli.MockRetryDemo);
+                var designer = new PdfTemplateDesigner(client, settings.Design, new PdfTemplateVerifier(browser), new TemplateVerifier(browser));
+                designer.AttemptCompleted += r =>
+                {
+                    if (r.Success) return;
+                    ConsoleUi.Warn($"第 {r.Attempt} 次沒通過檢查：{string.Join("；", r.Errors)}");
+                };
+                var design = await designer.DesignAsync(await File.ReadAllTextAsync(AppPaths.Resolve(root, settings.Pdf.Template), ct),
+                    profile, ReferenceLoader.FromUpload(body.Html, images), body.Note, ct);
+                if (!design.Success)
+                    return Results.Json(new { ok = false, error = $"AI 試了 {design.Attempts.Count} 次都沒通過檢查，模板沒有儲存。最後的問題：\n" + string.Join("\n", design.Attempts[^1].Errors.Take(3)) }, Json, statusCode: 500);
+                var name = PdfTemplates.Save(root, design.Template!, body.Label);
+                ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台：PDF 模板完成（Templates/pdf/{name}.template.html，第 {design.Attempts.Count} 次通過）");
+                return Results.Json(new { ok = true, name, templates = PdfTemplates.List(root), warnings = design.Warnings }, Json);
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or LlmException or LlmConfigurationException or InvalidOperationException)
+            {
+                ConsoleUi.Warn($"設計 PDF 模板失敗：{ex.Message}");
+                return Results.Json(new { ok = false, error = ex.Message }, Json, statusCode: 500);
+            }
+            finally
+            {
+                (client as IDisposable)?.Dispose();
+                designLock.Release();
+            }
+        });
+        app.MapDelete("/api/pdf-template/{name}", (string name) =>
+        {
+            if (!PdfTemplates.Delete(root, name)) return Results.NotFound();
+            if (store.LoadPdfTemplateName() == name) store.SavePdfTemplateName(PdfTemplates.Default);
+            return Results.Json(new { ok = true, templates = PdfTemplates.List(root) }, Json);
+        });
+
         app.MapGet("/api/backups/{name}", (string name) =>
             store.LoadBackup(name) is { } p ? Results.Json(p, Json) : Results.NotFound());
 
@@ -270,7 +331,7 @@ public static class AdminServer
             var variant = body.Variant ?? "web";
             var templatePath = variant == "web"
                 ? AppPaths.Resolve(root, CliOptions.ThemeToTemplate(SafeTheme(body.Template) ?? "retro"))
-                : AppPaths.Resolve(root, settings.Pdf.Template);
+                : PdfTemplates.Resolve(settings, root, body.PdfTemplate ?? store.LoadPdfTemplateName());
             if (!File.Exists(templatePath)) return Results.BadRequest(new { error = "找不到版型" });
 
             var extra = new Dictionary<string, string> { ["PDF_URL"] = variant == "web" && settings.Pdf.Enabled ? "#" : "" };
@@ -307,6 +368,7 @@ public static class AdminServer
                 var contact = body.Private ?? new PrivateContact();
                 store.SavePrivate(contact);
                 store.SaveTemplateName(theme);
+                if (PdfTemplates.Exists(root, body.PdfTemplate)) store.SavePdfTemplateName(body.PdfTemplate!);
                 var result = await new Publisher(settings, root).PublishAsync(profile, contact, templatePath, inputDir, outputDir, store, mode, ct);
                 ConsoleUi.Ok($"[{DateTime.Now:HH:mm:ss}] 後台已發布：{profile.Basics.Name}（版型 {theme}）");
                 return Results.Json(new

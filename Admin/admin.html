@@ -36,7 +36,7 @@
   <div class="flex min-h-0 flex-1">
     <!-- 編輯區 -->
     <section id="pane-edit" class="flex min-h-0 w-full flex-col lg:w-[46%] lg:border-r lg:border-slate-200">
-      <nav id="tabs" class="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2" role="tablist"></nav>
+      <nav id="tabs" class="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 sm:flex-wrap" role="tablist"></nav>
       <div id="editor" class="min-h-0 flex-1 overflow-y-auto p-4 pb-28 lg:pb-8"></div>
     </section>
 
@@ -190,7 +190,7 @@
   function renderTabs() {
     $('tabs').replaceChildren(...SECTIONS.map(s => {
       let count = '';
-      if (s.kind === 'list') count = ' ' + (state.profile[s.key] || []).length;
+      if (s.kind === 'list' && state.profile) count = ' ' + (state.profile[s.key] || []).length;
       return h('button', { class: 'tab-btn shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-3.5 py-1.5 text-sm font-medium text-slate-600',
         role: 'tab', 'aria-selected': String(s.id === currentTab), onclick: () => { const was = currentTab; currentTab = s.id; renderTabs(); renderEditor(); if (s.id === 'tailor') $('variant').value = 'apply'; if (was === 'tailor' || s.id === 'tailor') refreshPreview(); } }, s.label + count);
     }));
@@ -280,12 +280,108 @@
       } }, '載入')));
 
     fill(ed,
-      card('網頁版型', tpl, h('p', { class: 'text-xs text-slate-500' }, '用 --style 讓 AI 設計的版型也會出現在這裡。PDF 固定使用正式 A4 版型。')),
+      card('網頁版型', tpl, h('p', { class: 'text-xs text-slate-500' }, '用 --style 讓 AI 設計的版型也會出現在這裡。PDF 的樣子在下面的「PDF 模板」選。')),
+      card('PDF 模板', pdfTemplateBox()),
       card('大頭照', photoBox, h('p', { class: 'mt-3 text-xs text-slate-500' }, '發布時會自動移除 JPEG 的 EXIF（例如拍攝地點）。')),
       card('已發布的檔案', outputs.length ? outputs : h('p', { class: 'text-sm text-slate-500' }, '還沒發布過。'),
         f.updatedAt ? h('p', { class: 'mt-2 text-xs text-slate-500' }, '最後發布：' + f.updatedAt) : null,
         !meta.pdfEnabled ? h('p', { class: 'mt-2 text-xs text-amber-700' }, '找不到 Edge / Chrome 或已停用 PDF，發布時只會產出網頁。') : null),
       card('版本紀錄（每次發布前自動備份）', backups.length ? backups : h('p', { class: 'text-sm text-slate-500' }, '還沒有備份。')));
+  }
+
+  // ---------- PDF 模板（上傳範本 → AI 照著設計）----------
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+  const pdfDesign = { busy: false, images: [], html: '', fileNames: '', label: '', note: '' };
+  function showPdfPreview() { if ($('variant').value === 'web') $('variant').value = 'public'; }
+  // 縮小成 JPEG 再送，省流量也省 AI 用量
+  function toJpeg(src, w, hgt) {
+    const k = Math.min(1, 1600 / Math.max(w, hgt));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(hgt * k);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.88);
+  }
+  async function pdfToImages(file, max) {
+    const lib = await import(PDFJS + 'build/pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = PDFJS + 'build/pdf.worker.min.mjs';
+    const doc = await lib.getDocument({ data: await file.arrayBuffer(), cMapUrl: PDFJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS + 'standard_fonts/', isEvalSupported: false }).promise;
+    const out = [];
+    for (let i = 1; i <= Math.min(doc.numPages, max); i++) {
+      const page = await doc.getPage(i), vp = page.getViewport({ scale: 1600 / page.getViewport({ scale: 1 }).height });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      out.push(toJpeg(c, c.width, c.height));
+    }
+    doc.destroy();
+    return out;
+  }
+  async function readReference(files) {
+    const images = []; let html = '';
+    for (const f of files) {
+      if (/\.html?$/i.test(f.name)) html = await f.text();
+      else if (/\.pdf$/i.test(f.name)) images.push(...await pdfToImages(f, 4 - images.length));
+      else if (f.type.startsWith('image/') && images.length < 4) { const b = await createImageBitmap(f); images.push(toJpeg(b, b.width, b.height)); }
+      else if (!f.type.startsWith('image/')) throw new Error('不支援 ' + f.name + '，請用 PDF、圖片或 HTML');
+    }
+    return { images: images.slice(0, 4), html };
+  }
+  async function runPdfDesign() {
+    const d = pdfDesign;
+    d.busy = true; renderEditor(); setStatus('AI 設計 PDF 模板中，約 1–5 分鐘，可以先編輯其他分頁…');
+    try {
+      const r = await api('/api/pdf-template', { json: { profile: state.profile, images: d.images, html: d.html, label: d.label, note: d.note } });
+      const res = await r.json();
+      if (!res.ok) { setStatus('PDF 模板設計失敗', true); alert(res.error || '設計失敗'); return; }
+      meta.pdfTemplates = res.templates; state.pdfTemplate = res.name;
+      Object.assign(d, { images: [], html: '', fileNames: '', label: '', note: '' });
+      showPdfPreview(); markDirty();
+      setStatus('PDF 模板完成，右邊是預覽。滿意就按「儲存並發布」');
+      if (res.warnings && res.warnings.length) alert('模板已完成，但用你的履歷試印時發現：\n\n' + res.warnings.join('\n'));
+    } catch (e) { if (e.message !== '401') setStatus('PDF 模板設計失敗：' + e.message, true); }
+    finally { d.busy = false; if (currentTab === 'site') renderEditor(); }
+  }
+  function pdfTemplateBox() {
+    const d = pdfDesign;
+    const rows = (meta.pdfTemplates || []).map(t => h('div', { class: 'mb-2 flex items-center rounded-xl border border-slate-200' },
+      h('label', { class: 'flex min-w-0 flex-1 cursor-pointer items-center gap-3 p-3' },
+        h('input', { type: 'radio', name: 'pdftpl', value: t.name, checked: state.pdfTemplate === t.name, onchange: () => { state.pdfTemplate = t.name; showPdfPreview(); markDirty(); } }),
+        h('span', { class: 'truncate' }, t.label)),
+      t.custom ? h('button', { class: 'px-3 py-2 text-slate-500', 'aria-label': '刪除 ' + t.label, onclick: async () => {
+        if (!confirm('確定刪除 PDF 模板「' + t.label + '」？')) return;
+        const r = await api('/api/pdf-template/' + encodeURIComponent(t.name), { method: 'DELETE' });
+        if (!r.ok) { alert('刪除失敗'); return; }
+        meta.pdfTemplates = (await r.json()).templates;
+        if (state.pdfTemplate === t.name) { state.pdfTemplate = 'print'; markDirty(); }
+        renderEditor();
+      } }, '🗑') : null));
+    if (!meta.pdfEnabled) return rows;
+
+    const picked = h('div', { class: 'mb-3' });
+    const drawPicked = () => fill(picked, d.fileNames ? h('p', { class: 'mb-2 break-all text-xs text-slate-500' }, '已選：' + d.fileNames) : null,
+      d.images.length ? h('div', { class: 'flex gap-2 overflow-x-auto' }, d.images.map(src => h('img', { src, alt: '範本預覽', class: 'h-32 rounded border border-slate-200' }))) : null);
+    drawPicked();
+    const pick = async e => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+      fill(picked, h('p', { class: 'text-xs text-slate-500' }, '讀取範本中…'));
+      try { Object.assign(d, await readReference(files), { fileNames: files.map(f => f.name).join('、') }); }
+      catch (err) { Object.assign(d, { images: [], html: '', fileNames: '' }); alert('讀不到範本：' + err.message + '\n可以改用截圖試試。'); }
+      e.target.value = '';
+      drawPicked();
+    };
+    const text = (k, placeholder, max) => h('input', { class: 'field-input mb-3', placeholder, 'aria-label': placeholder, maxlength: max, value: d[k], oninput: e => { d[k] = e.target.value; } });
+    return [rows, h('div', { class: 'mt-4 rounded-xl bg-slate-50 p-3' },
+      h('p', { class: 'mb-2 text-sm font-semibold' }, '＋ 照範本做新模板'),
+      h('label', { class: 'mb-3 block cursor-pointer rounded-lg bg-indigo-50 px-3 py-2 text-center text-sm font-medium text-indigo-700' }, '📎 選範本（PDF、截圖或 HTML）',
+        h('input', { type: 'file', multiple: true, accept: '.pdf,.html,.htm,image/png,image/jpeg,image/webp', class: 'hidden', disabled: d.busy || null, onchange: pick })),
+      picked,
+      text('label', '模板名稱（可不填）', 30), text('note', '額外要求（可不填），例如：主色改成深綠', 500),
+      h('button', { class: 'w-full rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: d.busy || null,
+        onclick: () => { if (!d.images.length && !d.html && !d.note.trim()) { alert('請先選範本，或在額外要求寫下想要的樣子。'); return; } runPdfDesign(); } },
+        d.busy ? '設計中…（約 1–5 分鐘）' : '🎨 讓 AI 設計'),
+      h('p', { class: 'mt-2 text-xs text-slate-500' }, '範本的畫面會傳給 AI，上面如果有別人的個資請先遮掉。你的履歷內容不會傳出去。最多看 4 頁。'))];
   }
 
   // ---------- 掃描建議（工作成果統計 → AI 挑專案、更新經歷與技能）----------
@@ -379,7 +475,7 @@
       h('p', { class: 'mb-3 text-xs text-slate-500' }, '產生於 ' + new Date(s.generatedAt).toLocaleString() + '｜' + s.source + '｜統計：' + s.totals.projects + ' 個 repo、新增 ' + s.totals.newPages + ' 頁、修改 ' + s.totals.modifiedPages + ' 頁'),
       unchanged, upToDate, warn,
       anything ? body : h('details', null, h('summary', { class: 'mb-3 cursor-pointer text-sm text-slate-500' }, '看這次的建議內容（仍可勾選套用）'), body),
-      h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '履歷上的專案最多 ' + (meta.maxProjects || 5) + ' 個（公司 → 個人 → 原有的），超過的舊專案會移除。套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
+      h('p', { class: 'mt-3 text-center text-xs text-slate-500' }, '履歷上的專案最多 ' + (meta.maxProjects || 5) + ' 個，超過時會先列出放不下的專案讓你確認。套用後只會改到編輯中的內容，確認沒問題再按「儲存並發布」。'));
   }
 
   // 掃描建議 ↔ 目前履歷的比對（只比數字與期間；AI 每次寫法不同，文字不同不算變化）
@@ -416,32 +512,48 @@
     return { proj, expSame, skills };
   }
 
+  // 把勾選的專案併入履歷：已有的原地更新，新的公司專案排在個人專案前面，新的個人專案排在個人專案後面。
+  // 超過上限時，依序拿掉：沒勾選的公司／其他專案（從最後面開始）→ 沒勾選的個人專案 → 勾選的公司專案 → 勾選的個人專案
+  function mergeProjects(current, items, personalNames, cap) {
+    const rows = current.map(p => ({ project: p, personal: personalNames.has(p.name) || /個人專案/.test(p.role || ''), item: null }));
+    items.forEach(x => {
+      const hit = rows.find(r => !r.item && (r.project === x.cur || r.project.name === x.project.name));
+      if (hit) { hit.project = x.project; hit.personal = x.personal; hit.item = x; return; }
+      const row = { project: x.project, personal: x.personal, item: x };
+      const first = rows.findIndex(r => r.personal);
+      if (first < 0) rows.push(row);
+      else if (!x.personal) rows.splice(first, 0, row);
+      else rows.splice(rows.map(r => r.personal).lastIndexOf(true) + 1, 0, row);
+    });
+    const dropped = [];
+    const order = [r => !r.item && !r.personal, r => !r.item, r => !r.personal, () => true];
+    while (rows.length > cap) {
+      const test = order.find(f => rows.some(f));
+      dropped.unshift(rows.splice(rows.map(test).lastIndexOf(true), 1)[0].project);
+    }
+    return { projects: rows.map(r => r.project), dropped, used: rows.filter(r => r.item).map(r => r.item) };
+  }
+
   function applySelected(sel, cmp) {
     const s = suggestions, prof = state.profile;
     const done = [];
     const clone = p => JSON.parse(JSON.stringify(p.project));
     const pickedSug = s.projects.filter(p => sel.projects.has(p.id));
     const mineSug = (s.personal || []).filter(p => sel.personal.has(p.id));
-    const picked = pickedSug.map(clone);
-    const mine = mineSug.map(clone);
     const appliedNames = {};
-    if (picked.length || mine.length) {
-      // 順序：公司專案 → 個人專案 → 其他原有的（例如培訓專題）；同一個專案（同名，或上次套用時的名稱）會被取代
-      // 總數最多 meta.maxProjects 個（預設 5）：公司專案先讓位給個人專案，剩下的位置才留給原有的
+    if (pickedSug.length || mineSug.length) {
       const cap = meta.maxProjects || 5;
-      const company = picked.slice(0, Math.max(1, cap - mine.length));
-      const usedSug = pickedSug.slice(0, company.length).concat(mineSug);
-      usedSug.forEach(p => { if (p.key) appliedNames[p.key] = p.project.name; });
-      const newNames = new Set(company.concat(mine).map(p => p.name)
-        .concat(usedSug.map(p => cmp.proj(p).cur).filter(Boolean).map(c => c.name)));
-      const old = (prof.projects || []).filter(p => !newNames.has(p.name));
-      const all = company.concat(mine, old);
-      prof.projects = all.slice(0, cap);
-      const removed = all.slice(cap).filter(p => old.includes(p)).length;
-      if (company.length) done.push(company.length + ' 個專案');
-      if (mine.length) done.push(mine.length + ' 個個人專案');
-      if (picked.length > company.length) done.push('（專案最多 ' + cap + ' 個，少放了 ' + (picked.length - company.length) + ' 個公司專案）');
-      if (removed) done.push('移除 ' + removed + ' 個舊專案（可在「版型・照片・輸出」的版本紀錄找回）');
+      const item = (p, personal) => ({ project: clone(p), key: p.key, personal, cur: cmp.proj(p).cur });
+      const personalNames = new Set((s.personal || []).map(p => (cmp.proj(p).cur || {}).name).filter(Boolean));
+      const m = mergeProjects(prof.projects || [], pickedSug.map(p => item(p, false)).concat(mineSug.map(p => item(p, true))), personalNames, cap);
+      if (m.dropped.length && !confirm('履歷上的專案最多 ' + cap + ' 個，這樣套用會放不下：\n\n' + m.dropped.map(p => '・' + p.name).join('\n')
+        + '\n\n按「確定」繼續；按「取消」回去少勾幾個。')) return;
+      prof.projects = m.projects;
+      m.used.forEach(x => { if (x.key) appliedNames[x.key] = x.project.name; });
+      const mineN = m.used.filter(x => x.personal).length;
+      if (m.used.length - mineN) done.push((m.used.length - mineN) + ' 個專案');
+      if (mineN) done.push(mineN + ' 個個人專案');
+      if (m.dropped.length) done.push('沒放：' + m.dropped.map(p => p.name).join('、') + '（可在「版型・照片・輸出」的版本紀錄找回）');
     }
     if (sel.exp && s.experience && prof.experience[s.experience.index]) {
       prof.experience[s.experience.index].highlights = s.experience.suggested.slice();
@@ -517,7 +629,7 @@
     if (!tailorSel.projects.some(x => x.on)) { alert('至少要勾選 1 個專案。'); return; }
     makingPdf = true; renderTailor(); setStatus('產生投遞專用 PDF 中…');
     try {
-      const r = await api('/api/tailor/pdf', { json: { profile: tailoredProfile(), private: state.private, company: tailor.last.company, jobTitle: tailor.last.jobTitle } });
+      const r = await api('/api/tailor/pdf', { json: { profile: tailoredProfile(), private: state.private, company: tailor.last.company, jobTitle: tailor.last.jobTitle, pdfTemplate: state.pdfTemplate } });
       const res = await r.json();
       if (res.pdfs) tailor.pdfs = res.pdfs;
       const list = (title, items, cls) => items && items.length ? h('div', { class: 'mt-4' }, h('p', { class: 'mb-1 text-sm font-semibold ' + cls }, title),
@@ -628,7 +740,7 @@
     const seq = ++previewSeq;
     $('preview-state').textContent = '更新中…';
     try {
-      const r = await api('/api/preview', { json: { profile: usingTailored() ? tailoredProfile() : state.profile, private: state.private, template: state.template, variant: $('variant').value } });
+      const r = await api('/api/preview', { json: { profile: usingTailored() ? tailoredProfile() : state.profile, private: state.private, template: state.template, pdfTemplate: state.pdfTemplate, variant: $('variant').value } });
       const html = await r.text();
       if (seq !== previewSeq) return;
       $('preview-frame').srcdoc = r.ok ? html : '<p style="font-family:sans-serif;padding:20px">預覽失敗</p>';
@@ -669,7 +781,7 @@
     btn.disabled = true; btn.textContent = '發布中…';
     setStatus('驗證、個資檢查、產出網頁與 PDF 中…');
     try {
-      const r = await api('/api/publish', { json: { profile: state.profile, private: state.private, template: state.template } });
+      const r = await api('/api/publish', { json: { profile: state.profile, private: state.private, template: state.template, pdfTemplate: state.pdfTemplate } });
       const res = await r.json();
       if (!res.ok) { showResult(false, res); setStatus('發布失敗，請修正後再試', true); return; }
       state.profile = res.profile; meta.files = res.files; meta.backups = res.backups;
@@ -702,7 +814,7 @@
     try {
       const r = await api('/api/state');
       meta = await r.json();
-      state = { profile: meta.profile, private: meta.private || { phone: '', email: '' }, template: meta.template || 'retro' };
+      state = { profile: meta.profile, private: meta.private || { phone: '', email: '' }, template: meta.template || 'retro', pdfTemplate: meta.pdfTemplate || 'print' };
       if (state.profile) for (const s of SECTIONS) if (s.kind === 'list') state.profile[s.key] = state.profile[s.key] || [];
       setStatus(state.profile ? (state.profile.basics.name + ' · 版型 ' + state.template + (meta.files && meta.files.updatedAt ? ' · 最後發布 ' + meta.files.updatedAt : '')) : '尚無資料');
       const hashTab = SECTIONS.find(x => '#' + x.id === location.hash);   // 例如 /#scan 直接開「掃描建議」

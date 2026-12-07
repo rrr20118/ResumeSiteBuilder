@@ -60,7 +60,7 @@ public sealed class Publisher(AppSettings settings, string root)
             }
             else
             {
-                var printTemplate = AppPaths.Resolve(root, settings.Pdf.Template);
+                var printTemplate = PdfTemplates.Resolve(settings, root, store.LoadPdfTemplateName());
                 var exporter = new PdfExporter(browser);
 
                 var publicHtml = _generator.Render(pdfProfile, printTemplate, photoName);
@@ -101,7 +101,7 @@ public sealed class Publisher(AppSettings settings, string root)
     /// 存在 data/tailored/，不會被部署；一樣經過個資檢查，只放行你自己填的手機。
     /// </summary>
     public async Task<PublishResult> ExportTailoredPdfAsync(ResumeProfile profile, PrivateContact contact, string inputDir,
-        string outputDir, ProfileStore store, PrivacyMode mode, string pdfPath, CancellationToken ct)
+        string outputDir, ProfileStore store, PrivacyMode mode, string pdfPath, CancellationToken ct, string? pdfTemplate = null)
     {
         var result = new PublishResult();
         var browser = HeadlessBrowser.Find(settings.Design.BrowserPath)
@@ -118,7 +118,7 @@ public sealed class Publisher(AppSettings settings, string root)
         if (contact.HasAny) extra["PRIVATE_JSON"] = JsonSerializer.Serialize(contact, ResumeJson.CompactOptions).Replace("<", "\\u003c");
         else result.Warnings.Add("沒有填投遞用手機 / Email，PDF 上只會有公開 Email（可在後台「投遞用聯絡」填寫）。");
 
-        var html = _generator.Render(pdfProfile, AppPaths.Resolve(root, settings.Pdf.Template), photoName, extra);
+        var html = _generator.Render(pdfProfile, PdfTemplates.Resolve(settings, root, pdfTemplate ?? store.LoadPdfTemplateName()), photoName, extra);
         html = Guard(html, "投遞專用 PDF", mode, contact.Phone, result);
         await new PdfExporter(browser).ExportAsync(html, pdfPath, outputDir, ct);
         result.ApplyPdfPath = pdfPath;

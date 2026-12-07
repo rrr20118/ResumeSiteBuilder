@@ -56,6 +56,15 @@ public static class ReferenceLoader
         throw new FileNotFoundException($"找不到參考範本：{source}（支援網址、.html 檔、截圖或資料夾）");
     }
 
+    /// <summary>後台上傳的 HTML：只看檔案本身，不讀取它引用的本機檔案或網址。</summary>
+    public static DesignReference FromUpload(string? html, IEnumerable<ImageAttachment> images)
+    {
+        var r = new DesignReference { SourceLabel = "後台上傳" };
+        if (!string.IsNullOrWhiteSpace(html)) r.Html = Shrink(html, r.Notes);
+        r.Images.AddRange(images.Take(MaxImages));
+        return r;
+    }
+
     // ── 網址 ─────────────────────────────────────────────────────────
     private static async Task<DesignReference> FromUrlAsync(Uri uri, CancellationToken ct)
     {

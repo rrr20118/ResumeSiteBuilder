@@ -299,6 +299,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
            這些專案是與 AI 協作開發的，要誠實呈現：寫本人負責的需求規劃、架構與安全設計、驗證與整合，
            不可暗示所有程式碼都由本人獨立撰寫。不可寫行數、檔案數、commit 數；功能只能來自提供的 README 重點，
            techStack 只能從提供的技術清單與 README 中挑，3–6 項；技術清單前面的（例如 LLM API、Prompt 設計、測試、CI）優先。
+           README 標示「尚未執行」「尚未完成」的部分（例如訓練、壓測）只能寫「設計 / 建置流程」，不可寫成已完成，也不可寫成效或效能。
            如果技術清單有 LLM API，成果要有一條寫出 LLM 串接與防止 AI 亂編的設計（結構化輸出、驗證重試、數字檢查等，以 README 為準）。
         """;
 
@@ -362,7 +363,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
             var last = attempt == totalAttempts;
             if (errors.Count == 0 && (numberIssues.Count == 0 || last))
             {
-                warnings.AddRange(numberIssues.Select(n => "數字可能不正確：" + n));
+                warnings.AddRange(numberIssues.Select(n => "AI 的寫法沒通過檢查：" + n));
                 return Build(result!, profile, stats, groups, personal, exp, warnings, client.DisplayName);
             }
             if (last) throw new LlmException($"AI 嘗試 {totalAttempts} 次仍無法產生合格的建議：{string.Join("；", errors.Take(3))}");
@@ -393,6 +394,13 @@ public sealed class WorkScanner(AppSettings settings, string root)
         public List<string> TechStack { get; set; } = new();
         public List<string> Achievements { get; set; } = new();
     }
+
+    private const string NotDoneMarker = "【注意：以下部分還沒做，不可寫成已完成】";
+    private static readonly Regex DoneWords = new("完成|執行|實現|達成|成功|提升", RegexOptions.Compiled);
+
+    /// <summary>README 標示有「尚未執行」的個人專案，找出把它寫成已完成的句子</summary>
+    public static List<string> OverClaims(string readme, IEnumerable<string?> texts)
+        => readme.Contains(NotDoneMarker) ? texts.Where(t => DoneWords.IsMatch(t ?? "")).Select(t => t!).ToList() : new();
 
     private static readonly Regex NumberPattern = new(@"\d[\d,]*(?:\.\d+)?", RegexOptions.Compiled);
     private static HashSet<string> KnownNumbers(string text) => NumberPattern.Matches(text).Select(m => m.Value.Replace(",", "")).ToHashSet();
@@ -429,6 +437,8 @@ public sealed class WorkScanner(AppSettings settings, string root)
             if (string.IsNullOrWhiteSpace(x.Background)) errors.Add($"{pf.Id} 缺少 background。");
             if (x.Achievements.Count == 0) errors.Add($"{pf.Id} 的 achievements 至少要 1 項。");
             foreach (var t in x.Achievements.Append(x.Background)) Check(t, $"{pf.Id}「{t}」");
+            foreach (var t in OverClaims(pf.Readme, x.Achievements.Append(x.Background).Append(x.Architecture)))
+                numbers.Add($"{pf.Id}「{t}」：README 標示訓練或測試尚未執行，請改寫成「設計 / 規劃 / 撰寫…流程」，不要用「完成、執行、實現、達成、成功、提升」。");
         }
         return (r, errors, numbers);
 
@@ -559,13 +569,13 @@ public sealed class WorkScanner(AppSettings settings, string root)
             .Concat(Directory.EnumerateFiles(dir, "*.js", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(dir, "*.py", SearchOption.AllDirectories))
             .Concat(Directory.EnumerateFiles(dir, "appsettings*.json", SearchOption.TopDirectoryOnly))
-            .Where(f => !Regex.IsMatch(f, @"[\\/](bin|obj|node_modules|\.git|data|output|input)[\\/]", RegexOptions.IgnoreCase))
+            .Where(f => !Regex.IsMatch(f, @"[\\/](bin|obj|node_modules|\.git|\.?venv|site-packages|data|output|input)[\\/]", RegexOptions.IgnoreCase))
             .Take(400).ToList();
         var texts = code.Select(f => { try { return File.ReadAllText(f); } catch (IOException) { return ""; } }).ToList();
         foreach (var (name, pattern) in ServiceSignals)
             if (texts.Any(t => pattern.IsMatch(t))) important.Add(name);
         // 有串接 LLM、而且程式裡有寫給模型的指示（system prompt），就是有做 Prompt 設計
-        if (important.Count > 0 && texts.Any(t => Regex.IsMatch(t, @"system\s*prompt|SystemPrompt|""role""\s*:\s*""system""", RegexOptions.IgnoreCase)))
+        if (important.Count > 0 && texts.Any(t => Regex.IsMatch(t, @"system\s*prompt|SystemPrompt|""role""\s*:\s*""system""\s*,\s*""content""\s*:\s*(f?""[^""]|[\w.]*(prompt|system))", RegexOptions.IgnoreCase)))
             important.Add("Prompt 設計");
         if (Directory.Exists(Path.Combine(dir, ".github", "workflows"))
             && Directory.EnumerateFiles(Path.Combine(dir, ".github", "workflows"), "*.y*ml").Any())
@@ -603,26 +613,56 @@ public sealed class WorkScanner(AppSettings settings, string root)
             }
             catch (JsonException) { }
         }
+        tech.AddRange(DetectPython(dir, code));
         return important.Concat(tech).Distinct(StringComparer.OrdinalIgnoreCase).Take(20).ToList();
     }
 
-    /// <summary>README 的標題與條列重點（略過程式碼區塊與表格），最多約 2500 字</summary>
-    private static string ReadmeHighlights(string dir)
+    // Python 套件 → 履歷上的寫法；沒列在這裡的（numpy、httpx 之類）不當成技術標籤
+    private static readonly (string Package, string Tech)[] PythonTech =
+    [
+        ("langgraph", "LangGraph"), ("mcp", "MCP"), ("qdrant-client", "Qdrant"), ("fastapi", "FastAPI"),
+        ("torch", "PyTorch"), ("transformers", "Transformers"), ("peft", "PEFT"), ("llama-cpp-python", "llama.cpp"),
+        ("fastembed", "FastEmbed"), ("langchain", "LangChain"), ("django", "Django"), ("flask", "Flask"), ("pytest", "pytest"),
+    ];
+
+    /// <summary>Python 專案：看 requirements*.txt（含一層子資料夾）與程式碼的 import</summary>
+    private static List<string> DetectPython(string dir, List<string> code)
+    {
+        var scripts = code.Where(f => f.EndsWith(".py", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (scripts.Count == 0) return new();
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in Directory.EnumerateFiles(dir, "requirements*.txt", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1 }))
+            foreach (var line in File.ReadLines(f))
+                if (Regex.Match(line, @"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)") is { Success: true } m) names.Add(m.Groups[1].Value);
+        foreach (var f in scripts)
+            foreach (Match m in Regex.Matches(File.ReadAllText(f), @"^\s*(?:import|from)\s+([A-Za-z0-9_]+)", RegexOptions.Multiline))
+                names.Add(m.Groups[1].Value);
+        return PythonTech.Where(p => names.Contains(p.Package)).Select(p => p.Tech).Prepend("Python").ToList();
+    }
+
+    /// <summary>
+    /// README 的開頭簡介、標題與條列重點（略過程式碼區塊、表格、徽章），最多約 2500 字。
+    /// 標示「尚未執行 / 尚未完成」的地方一定附上，避免 AI 把還沒做的寫成已完成。
+    /// </summary>
+    public static string ReadmeHighlights(string dir)
     {
         var path = Directory.EnumerateFiles(dir, "README*", SearchOption.TopDirectoryOnly).FirstOrDefault();
         if (path is null) return "（沒有 README）";
         var sb = new StringBuilder();
-        var inCode = false;
+        var pending = new List<string>();
+        bool inCode = false, intro = true, full = false;
         foreach (var raw in File.ReadLines(path))
         {
-            var line = raw.TrimEnd();
-            if (line.TrimStart().StartsWith("```")) { inCode = !inCode; continue; }
-            if (inCode || line.TrimStart().StartsWith('|') || line.Trim() == "") continue;
-            var t = line.TrimStart();
-            if (t.StartsWith('#') || t.StartsWith("- ") || t.StartsWith("* ") || Regex.IsMatch(t, @"^\d+\. ") || sb.Length == 0)
-                sb.AppendLine(line);
-            if (sb.Length > 2500) { sb.AppendLine("…"); break; }
+            var t = raw.Trim().TrimStart('>').TrimStart();   // 引言區塊（> …）的內容也算
+            if (t.StartsWith("```")) { inCode = !inCode; continue; }
+            if (inCode || t == "" || t.StartsWith('|') || t.StartsWith("[![") || t.StartsWith("<!--")) continue;
+            if (Regex.IsMatch(t, "^(尚未執行|尚未完成|尚未實作)")) { pending.Add(t); continue; }
+            if (t.StartsWith("## ")) intro = false;
+            if (full || !(intro || t.StartsWith('#') || t.StartsWith("- ") || t.StartsWith("* ") || Regex.IsMatch(t, @"^\d+\. "))) continue;
+            sb.AppendLine(t);
+            if (sb.Length > 2500) { sb.AppendLine("…"); full = true; }
         }
+        if (pending.Count > 0) sb.AppendLine(NotDoneMarker).AppendJoin('\n', pending.Distinct().Take(10));
         return sb.ToString().Trim();
     }
 

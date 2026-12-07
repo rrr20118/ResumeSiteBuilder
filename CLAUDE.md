@@ -12,6 +12,7 @@
 | 「開後台」「我要改履歷」「用手機改」 | 背景執行 `dotnet run -- --admin --lan` |
 | 「發布網站」「更新 GitHub Pages」 | `powershell -ExecutionPolicy Bypass -File scripts\publish-site.ps1`（第一次會詢問公開 repo 網址，需要使用者回答） |
 | 「我要投這個職缺」「幫我針對這個職缺調整履歷」「做一份投 XX 的履歷」 | 背景執行 `dotnet run -- --admin --lan --tab tailor`，請使用者把 104 職缺說明貼到「🎯 投遞專用」分頁 |
+| 「我要換 PDF 樣式」「自訂 PDF 模板」 | 背景執行 `dotnet run -- --admin --lan --tab site`，請使用者在「PDF 模板」上傳範本（PDF、截圖、HTML）。模板存在 `Templates/pdf/`，只含設計、不含履歷內容 |
 | 「重新解析履歷」「我換了新履歷」 | `dotnet run`（履歷放在 `input/`） |
 | 「我換了樣式」「換版型範本」 | `dotnet run -- --from-json data/profile.json`（沿用目前資料，只依 `input/style/` 重新設計版型；不要用 `dotnet run`，會重新解析履歷、蓋掉後台的修改） |
 | 「重新設計版型」（範本沒換、想再設計一次） | 刪除 `data/style.hash` 後 `dotnet run -- --from-json data/profile.json` |

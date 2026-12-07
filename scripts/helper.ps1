@@ -18,10 +18,11 @@ $actions = @(
     @{ No = '3'; Name = '換新履歷';             Keys = '換.{0,4}履歷|新.{0,2}履歷|解析|匯入|導入|讀取|放好|放進去|上傳.{0,2}(履歷|PDF)|PDF';                  Script = 'parse-resume.ps1';   Busy = $true }
     @{ No = '4'; Name = '換樣式';               Keys = '樣式|版型|範本|風格|外觀|設計|style';                  Script = 'restyle.ps1';        Busy = $true }
     @{ No = '5'; Name = '發布網站';             Keys = '發布|上線|網站|pages|github|公開';                     Script = 'publish-site.ps1';   Busy = $false }
+    @{ No = '8'; Name = '自訂 PDF 模板';        Keys = '模板|PDF.{0,4}(樣式|版型|範本|風格|外觀|設計)|(樣式|版型|風格|設計).{0,4}PDF'; Script = 'admin.ps1'; Busy = $false; Args = '-Tab site' }
     @{ No = '6'; Name = '更新工作成果';         Keys = '工作成果|統計|掃描|做很多|這禮拜|這週|最近做|更新履歷|更新專案'; Script = 'update-resume.ps1';  Busy = $true; NeedWorkTool = $true }
 )
 # 用文字比對時的優先順序（例如「更新履歷，並開後台給我檢查」要算更新工作成果，不是開後台）
-$matchOrder = '6', '2', '5', '4', '3', '1'
+$matchOrder = '6', '2', '8', '5', '4', '3', '1'
 # 「重新設計」要排在「換樣式」前面判斷
 $redesign = @{ No = '7'; Name = '重新設計版型（範本沒換）'; Keys = '重新設計|再設計|重做版型|重新做版型'; Script = 'restyle.ps1'; Busy = $true; Args = '-Force' }
 
@@ -53,6 +54,7 @@ function Show-Menu {
     if ($hasWorkTool) { Write-Host '   6  更新工作成果          （掃描這陣子做的專案，更新履歷）' }
     else { Write-Host '   6  更新工作成果          （用公司電腦產生的統計檔 工作成果_*.xlsx）' }
     Write-Host '   7  重新設計版型          （範本沒換，只是想讓 AI 再設計一次）'
+    Write-Host '   8  自訂 PDF 模板         （上傳喜歡的履歷範本，AI 照著做）'
     Write-Host ''
     Write-Host '   0  離開' -ForegroundColor DarkGray
     Write-Host ''
@@ -72,7 +74,7 @@ while ($true) {
 
     $a = Find-Action $text
     if (-not $a) {
-        Write-Host "`n  看不懂「$text」，可以換個說法，或直接打數字 1～7。" -ForegroundColor Yellow
+        Write-Host "`n  看不懂「$text」，可以換個說法，或直接打數字 1～8。" -ForegroundColor Yellow
         Read-Host "`n  按 Enter 回到選單"
         continue
     }

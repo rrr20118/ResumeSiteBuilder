@@ -8,7 +8,7 @@ namespace ResumeSiteBuilder.Services;
 /// data/ 資料夾 = 私人區（不部署）：
 ///   profile.json   履歷結構化資料（唯一資料來源，後台編輯的就是它）
 ///   private.json   投遞版 PDF 用的手機 / Email
-///   site.json      目前使用的網頁版型
+///   site.json      目前使用的網頁版型與 PDF 模板
 ///   backups/       每次內容變更前自動備份 profile.json（保留最近 30 份）
 ///   resume-apply.pdf  投遞版 PDF
 /// output/ 資料夾 = 公開區（index.html、resume.pdf、photo.*）
@@ -64,17 +64,20 @@ public sealed class ProfileStore(string dataDir, string outputDir)
         File.WriteAllText(PrivatePath, JsonSerializer.Serialize(contact, ResumeJson.WriteOptions));
     }
 
-    public string? LoadTemplateName()
-    {
-        if (!File.Exists(SitePath)) return null;
-        using var doc = JsonDocument.Parse(File.ReadAllText(SitePath));
-        return doc.RootElement.TryGetProperty("template", out var t) ? t.GetString() : null;
-    }
+    public string? LoadTemplateName() => LoadSite().GetValueOrDefault("template");
+    public void SaveTemplateName(string name) => SaveSite("template", name);
+    public string? LoadPdfTemplateName() => LoadSite().GetValueOrDefault("pdfTemplate");
+    public void SavePdfTemplateName(string name) => SaveSite("pdfTemplate", name);
 
-    public void SaveTemplateName(string name)
+    private Dictionary<string, string?> LoadSite()
+        => File.Exists(SitePath) ? JsonSerializer.Deserialize<Dictionary<string, string?>>(File.ReadAllText(SitePath)) ?? new() : new();
+
+    private void SaveSite(string key, string value)
     {
+        var site = LoadSite();
+        site[key] = value;
         Directory.CreateDirectory(dataDir);
-        File.WriteAllText(SitePath, JsonSerializer.Serialize(new { template = name }, ResumeJson.WriteOptions));
+        File.WriteAllText(SitePath, JsonSerializer.Serialize(site, ResumeJson.WriteOptions));
     }
 
     /// <summary>新到舊排序</summary>
