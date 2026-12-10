@@ -114,6 +114,8 @@ try
         var groups = scanner.Group(stats);
         ConsoleUi.Ok($"{stats.Totals.Projects} 個 repo → 合併為 {groups.Count} 個專案｜{stats.Totals.Commits} 筆 commit｜新增 {stats.Totals.NewPages} 頁、修改既有 {stats.Totals.ModifiedPages} 頁");
         foreach (var g in groups) ConsoleUi.Dim($"{g.Id}  {g.Score,6:0.0} 分  {g.PublicName}｜{g.Summary}");
+        var evidenceCount = groups.Sum(g => g.Docs.Evidence.Count);
+        if (evidenceCount > 0) ConsoleUi.Info($"專案文件裡找到 {evidenceCount} 筆效能實測（只在本機，不送給 AI），可在後台的專案建議裡加進成果。");
 
         ConsoleUi.Step(2, 3, "AI 挑選值得放的專案並撰寫條目（只送匿名名稱與統計數字）");
         var gatherWarnings = new List<string>();
@@ -122,6 +124,7 @@ try
         var hash = scanner.Fingerprint(groups, personal);
         if (WorkScanner.ReuseIfUnchanged(store, hash, cli.Force) is { } same)
         {
+            WorkScanner.AttachEvidence(store, same, groups);
             ConsoleUi.Ok($"統計跟上次掃描（{same.GeneratedAt:yyyy-MM-dd HH:mm}）一樣，這段期間沒有新進度：沿用上次的建議，不呼叫 AI。");
             ConsoleUi.Dim(same.AppliedAt is { } at ? $"上次的建議已在 {at:yyyy-MM-dd HH:mm} 套用過。" : "上次的建議還沒套用，可以到後台「掃描建議」勾選。");
             ConsoleUi.Dim("一定要請 AI 重新寫一次：dotnet run -- --scan-work --force");

@@ -12,6 +12,8 @@ public sealed class WorkStats
     public DateTime GeneratedAt { get; set; }
     public WorkTotals Totals { get; set; } = new();
     public List<WorkRepo> Projects { get; set; } = new();
+    /// <summary>統計工具讀好的專案文件數字：資料夾相對路徑 → 數字（在家匯入統計檔時用）</summary>
+    public Dictionary<string, DocFacts> Docs { get; set; } = new();
 }
 
 public sealed class WorkTotals
@@ -63,12 +65,15 @@ public sealed class WorkGroup
     public int DbFiles { get; set; }
     public List<string> Tech { get; set; } = new();
     public double Score { get; set; }
+    /// <summary>從專案文件整理的數字與效能實測（實測句子只在本機，不進 Summary）</summary>
+    public DocFacts Docs { get; set; } = new();
 
     /// <summary>送給 AI、也顯示在後台的一行摘要（只有匿名名稱與數字）</summary>
     public string Summary =>
         $"{string.Join("／", Types)}｜{Period}｜{Commits} 筆 commit｜新增 {NewPages} 頁、修改既有 {ModifiedPages} 頁" +
         (Partials > 0 ? $"、共用檢視/報表範本 {Partials} 支" : "") + (BackendFiles > 0 ? $"｜後端檔 {BackendFiles} 支" : "") +
-        (Members.Count > 1 ? $"｜共 {Members.Count} 套系統（含主系統；{string.Join("、", TypeCounts.Select(t => $"{t.Key} {t.Value} 套"))}）" : "");
+        (Members.Count > 1 ? $"｜共 {Members.Count} 套系統（含主系統；{string.Join("、", TypeCounts.Select(t => $"{t.Key} {t.Value} 套"))}）" : "") +
+        (Docs.HasNumbers ? "｜" + Docs.Summary : "");
 }
 
 // ── 存在 data/work-suggestions.json、給後台勾選的建議 ─────────────────
@@ -103,6 +108,8 @@ public sealed class ProjectSuggestion
     public string Stats { get; set; } = "";
     public double Score { get; set; }
     public ProjectExperience Project { get; set; } = new();
+    /// <summary>專案文件裡的效能實測原句（只在本機給本人參考，沒有送給 AI）</summary>
+    public List<string> Evidence { get; set; } = new();
 }
 
 public sealed record OtherCandidate(string Id, string Name, string Stats, double Score);
@@ -155,6 +162,36 @@ public sealed class WorkScanner(AppSettings settings, string root)
     }
 
     public bool HasTool => File.Exists(Path.Combine(ToolDir, "report.js"));
+
+    /// <summary>統計工具掃描的專案根目錄（config.json 的 root，預設工具的上一層）；這台電腦沒有工具時為 null</summary>
+    public string? ProjectsRoot()
+    {
+        if (!HasTool) return null;
+        var rel = "..";
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(ToolDir, "config.json")));
+            if (doc.RootElement.TryGetProperty("root", out var r) && r.ValueKind == JsonValueKind.String && r.GetString() is { Length: > 0 } v) rel = v;
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
+        var dir = Path.GetFullPath(Path.Combine(ToolDir, rel));
+        return Directory.Exists(dir) ? dir : null;
+    }
+
+    /// <summary>一個專案的文件：每個 repo 與它的 docs/，加上合併用的上層資料夾（例如 electswap/docs）</summary>
+    /// <summary>這台電腦有專案資料夾就直接讀；沒有（在家匯入統計檔）就用統計檔裡工具讀好的數字</summary>
+    public static DocFacts ReadDocs(string? projectsRoot, IEnumerable<string> repoKeys, string groupKey, Dictionary<string, DocFacts>? imported = null)
+    {
+        if (projectsRoot is null)
+        {
+            var keys = repoKeys.ToList();
+            if (keys.Any(k => k.Contains('/'))) keys.Add(groupKey);
+            return DocFacts.Merge(keys.Distinct().Select(k => imported?.GetValueOrDefault(k)).OfType<DocFacts>());
+        }
+        var dirs = repoKeys.Select(k => Path.Combine(projectsRoot, k)).ToList();
+        if (repoKeys.Any(k => k.Contains('/'))) dirs.Add(Path.Combine(projectsRoot, groupKey));
+        return WorkDocs.Read(WorkDocs.FindFiles(dirs));
+    }
 
     /// <summary>
     /// 取得統計：有指定統計檔就讀檔（存一份到 jsonOut，之後後台重新掃描也能用）；
@@ -216,6 +253,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
     public List<WorkGroup> Group(WorkStats stats)
     {
         var now = stats.GeneratedAt == default ? DateTime.Now : stats.GeneratedAt.ToLocalTime();
+        var projectsRoot = ProjectsRoot();
         var keyOf = (WorkRepo r) => settings.Work.GroupByFolder && r.Key.Contains('/') ? r.Key[..r.Key.IndexOf('/')] : r.Key;
 
         var groups = stats.Projects
@@ -245,6 +283,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
                     BackendFiles = repos.Sum(r => r.BackendFiles),
                     DbFiles = repos.Sum(r => r.DbFiles),
                     Tech = repos.SelectMany(r => r.Tech).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                    Docs = ReadDocs(projectsRoot, repos.Select(r => r.Key), g.Key, stats.Docs),
                 };
                 // 頁面是最直接的產出；新增頁面、翻寫與新開發比單純修改更有份量
                 var weight = w.Types.Any(t => t.Contains("翻寫") || t.Contains("新開發")) ? 1.3 : 1.0;
@@ -288,6 +327,14 @@ public sealed class WorkScanner(AppSettings settings, string root)
         3. 所有數字都必須直接來自統計或目前的履歷，不可自行換算、加總、四捨五入或推估。沒有數字的成果就寫質化描述。
         4. 履歷要寫「做了什麼、規模多大」，不是統計報表：achievements 用頁面數、系統套數這類讀者看得懂的數字，
            每項最多 1–2 個數字；不要寫 commit 數、後端檔案數、共用檢視數、行數。
+        4-1. 統計裡的「文件：」是專案文件整理出來的數字，比頁面數更能說明做了什麼，有的話優先用：
+           翻寫的功能數、盤點舊系統問題數、弱點檢測發現數、架構決策數、資料表數、功能清單項目數。用語要精確：
+           「已寫好（含待驗收）」不可寫成已上線或已驗收；弱點是「檢測發現」，不可寫成已全部修正；
+           問題是「盤點、分析」，不可寫成已全部解決。不要寫「文件記錄」「進度表」這種字，直接寫做了什麼，
+           例如「將 87 項功能由 Classic ASP 翻寫為 .NET」「盤點並記錄舊系統問題 434 項」「完成弱點檢測，找出 107 項風險（高風險 23 項）」
+           「制定 49 項架構決策（ADR）」「設計 37 張資料表」「規劃 50 項功能」。
+           功能清單只有規劃的總項目數，不可自行推測完成了幾項。
+           性質含「共同」的專案，文件數字是整個團隊的：要寫「參與」「共同」，不可寫成一個人完成。
         5. 統計只有數量，沒有功能細節；不要捏造具體功能。可以沿用「目前的履歷重點」裡已寫過的功能描述。
            技術清單是「整個專案用到的技術」，不代表本人做過：不可寫「導入 / 實作 / 建置 某技術」，除非原履歷已經這樣寫。
         5-1. techStack 只能從該專案統計的技術清單中挑，3–6 項。
@@ -402,6 +449,25 @@ public sealed class WorkScanner(AppSettings settings, string root)
     public static List<string> OverClaims(string readme, IEnumerable<string?> texts)
         => readme.Contains(NotDoneMarker) ? texts.Where(t => DoneWords.IsMatch(t ?? "")).Select(t => t!).ToList() : new();
 
+    private static readonly Regex FixWords = new("修正|修補|修復|解決|處理|排除|改善|消除", RegexOptions.Compiled);
+
+    /// <summary>把文件裡「發現的弱點數、盤點的問題數」寫成已修正、已解決的句子</summary>
+    public static List<string> DocOverClaims(DocFacts docs, IEnumerable<string?> texts)
+    {
+        var bad = new List<string>();
+        foreach (var t in texts.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!))
+        {
+            var nums = NumberPattern.Matches(t).Select(m => m.Value.Replace(",", "")).ToHashSet();
+            if (docs.SecurityTotal > 0 && nums.Contains(docs.SecurityTotal.ToString()) && FixWords.IsMatch(t))
+                bad.Add($"「{t}」：{docs.SecurityTotal} 項是弱點檢測「發現」的數量，文件沒有說全部修正，請改成「找出／檢測出」。");
+            if (docs.Issues > 0 && nums.Contains(docs.Issues.ToString()) && FixWords.IsMatch(t))
+                bad.Add($"「{t}」：{docs.Issues} 項是盤點出來的舊系統問題，不代表全部解決，請改成「盤點／分析」。");
+            if (t.Contains("文件記錄") || t.Contains("進度表"))
+                bad.Add($"「{t}」：不要寫「文件記錄」「進度表」，直接寫做了什麼。");
+        }
+        return bad;
+    }
+
     private static readonly Regex NumberPattern = new(@"\d[\d,]*(?:\.\d+)?", RegexOptions.Compiled);
     private static HashSet<string> KnownNumbers(string text) => NumberPattern.Matches(text).Select(m => m.Value.Replace(",", "")).ToHashSet();
 
@@ -426,9 +492,12 @@ public sealed class WorkScanner(AppSettings settings, string root)
             if (p.TechStack.Count == 0) errors.Add($"{p.Id} 的 techStack 至少要 1 項。");
             foreach (var t in p.Achievements.Append(p.Background).Append(p.Name))
                 Check(t, $"{p.Id}「{t}」");
+            if (groups.FirstOrDefault(g => g.Id == p.Id) is { } pg)
+                numbers.AddRange(DocOverClaims(pg.Docs, p.Achievements.Append(p.Background)).Select(m => $"{p.Id}：{m}"));
         }
         if (r.Picks.Select(p => p.Id).Distinct().Count() != r.Picks.Count) errors.Add("picks 有重複的 id。");
         foreach (var h in r.ExperienceHighlights) Check(h, $"經歷「{h}」");
+        foreach (var g in groups) numbers.AddRange(DocOverClaims(g.Docs, r.ExperienceHighlights).Select(m => "經歷：" + m));
         foreach (var pf in personal)
         {
             var x = r.Personal.FirstOrDefault(p => p.Id == pf.Id);
@@ -471,7 +540,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
                     Achievements = p.Achievements,
                 };
                 project.Normalize();
-                return new ProjectSuggestion { Id = g.Id, Key = "c:" + g.PublicName, Reason = p.Reason.Trim(), Stats = g.Summary, Score = g.Score, Project = project };
+                return new ProjectSuggestion { Id = g.Id, Key = "c:" + g.PublicName, Reason = p.Reason.Trim(), Stats = g.Summary, Score = g.Score, Project = project, Evidence = g.Docs.Evidence };
             }).ToList(),
             Others = groups.Where(g => picked.All(p => p.Id != g.Id)).Select(g => new OtherCandidate(g.Id, g.PublicName, g.Summary, g.Score)).ToList(),
         };
@@ -712,6 +781,17 @@ public sealed class WorkScanner(AppSettings settings, string root)
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())))[..16];
     }
 
+    /// <summary>沿用上次的建議時，效能實測換成這次文件裡的並存檔（實測不送 AI，文件改了不必重寫建議）</summary>
+    public static void AttachEvidence(ProfileStore store, WorkSuggestions s, List<WorkGroup> groups)
+    {
+        foreach (var p in s.Projects)
+            if (groups.FirstOrDefault(g => "c:" + g.PublicName == p.Key) is { } g) p.Evidence = g.Docs.Evidence;
+        var unchanged = s.Unchanged;
+        s.Unchanged = false;
+        Save(store, s);
+        s.Unchanged = unchanged;
+    }
+
     /// <summary>統計跟上次一樣（且不是強制重新產生）時，回傳上次的建議並標記 Unchanged</summary>
     public static WorkSuggestions? ReuseIfUnchanged(ProfileStore store, string hash, bool force)
     {
@@ -757,7 +837,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
         var gatherWarnings = new List<string>();
         var personal = GatherPersonal(gatherWarnings);
         var hash = Fingerprint(groups, personal);
-        if (ReuseIfUnchanged(store, hash, force) is { } same) return same;
+        if (ReuseIfUnchanged(store, hash, force) is { } same) { AttachEvidence(store, same, groups); return same; }
 
         var s = await SuggestAsync(client, profile, stats, groups, personal, ct);
         s.Warnings.InsertRange(0, gatherWarnings);

@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head><meta name="rsb-label" content="自訂 1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: file:; font-src data:; form-action 'none'"><style>@page{-webkit-print-color-adjust:exact;print-color-adjust:exact}html{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{PAGE_TITLE}}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 12mm 15mm 12mm 15mm;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    margin: 0;
+    color: #2d3748;
+    background: #e5e7eb;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Heiti TC", sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.5;
+  }
+
+  .sheet {
+    background: #fff;
+    width: 210mm;
+    min-height: 297mm;
+    margin: 16px auto;
+    padding: 12mm 15mm;
+    box-shadow: 0 2px 12px rgba(0,0,0,.15);
+  }
+
+  @media print {
+    body { background: transparent; }
+    .sheet {
+      width: auto;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+      zoom: 1 !important;
+    }
+  }
+
+  /* Header Header & Profile Box */
+  header {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    padding-bottom: 12px;
+  }
+  
+  .photo-box {
+    width: 26mm;
+    height: 32mm;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: #9ca3af;
+    font-size: 9pt;
+    overflow: hidden;
+  }
+  .photo-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .header-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .name-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  h1 {
+    font-size: 20pt;
+    font-weight: 700;
+    margin: 0;
+    color: #1a202c;
+    letter-spacing: -0.01em;
+  }
+
+  .job-title {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #2c5282;
+    margin-top: 3px;
+    letter-spacing: 0.02em;
+  }
+
+  .contact-line {
+    margin-top: 6px;
+    font-size: 9pt;
+    color: #4a5568;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .contact-line a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .contact-line .sep {
+    margin: 0 6px;
+    color: #a0aec0;
+  }
+
+  .header-divider {
+    border: 0;
+    border-top: 1px solid #2d3748;
+    margin: 0 0 12px 0;
+  }
+
+  /* Summary Box */
+  .summary-box {
+    background: #f8f7f4;
+    border: 1px solid #e2e0d8;
+    padding: 10px 14px;
+    border-radius: 2px;
+    margin-bottom: 14px;
+  }
+  .summary-text {
+    margin: 0;
+    font-size: 9.5pt;
+    color: #2d3748;
+    line-height: 1.6;
+    text-align: justify;
+  }
+
+  /* Sections Header */
+  section {
+    margin-top: 14px;
+    page-break-inside: auto;
+  }
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid #cbd5e0;
+    padding-bottom: 3px;
+    margin-bottom: 10px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .sec-title-cn {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #1a202c;
+    letter-spacing: 0.05em;
+  }
+  .sec-title-en {
+    font-size: 9.5pt;
+    font-family: "Noto Serif TC", "Georgia", "PMingLiU", serif;
+    color: #718096;
+  }
+
+  /* Items Formatting */
+  .item {
+    margin-bottom: 10px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .item-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .item-title-group {
+    flex: 1;
+    min-width: 0;
+  }
+  .item-title {
+    font-weight: 700;
+    color: #1a202c;
+    font-size: 10pt;
+  }
+  .item-tech-inline {
+    color: #4a5568;
+    font-size: 9.5pt;
+    font-weight: 400;
+  }
+  .period-badge, .role-badge {
+    color: #a84338;
+    font-weight: 600;
+    font-size: 9pt;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .desc {
+    color: #4a5568;
+    margin: 3px 0 0;
+    text-align: justify;
+  }
+
+  ul {
+    margin: 3px 0 0;
+    padding-left: 16px;
+    color: #2d3748;
+  }
+  li {
+    margin-bottom: 2px;
+    line-height: 1.5;
+  }
+
+  .tech-line {
+    margin-top: 3px;
+    font-size: 8.5pt;
+    color: #718096;
+  }
+  .tech-line b {
+    font-weight: 600;
+    color: #4a5568;
+  }
+
+  /* Skills Pills Layout */
+  .skills-container {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .skill-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .skill-cat {
+    width: 24mm;
+    font-weight: 700;
+    color: #1a202c;
+    padding-top: 3px;
+    flex-shrink: 0;
+    font-size: 9pt;
+  }
+  .skill-list {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+  .skill-pill {
+    display: inline-block;
+    background: #fff;
+    border: 1px solid #cbd5e0;
+    border-radius: 12px;
+    padding: 1px 9px;
+    font-size: 8.5pt;
+    color: #2d3748;
+    line-height: 1.4;
+  }
+
+  /* Footer */
+  .resume-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 20px;
+    padding-top: 8px;
+    border-top: 1px solid #e2e8f0;
+    font-size: 8pt;
+    color: #718096;
+    break-inside: avoid;
+  }
+</style>
+</head>
+<body data-photo="{{PHOTO_URL}}">
+<div class="sheet" id="sheet"></div>
+
+<script id="profile-data" type="application/json">{{PROFILE_JSON}}</script>
+<script id="private-data" type="application/json">{{PRIVATE_JSON}}</script>
+
+<script>
+(function () {
+  'use strict';
+
+  function h(tag, cls) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+
+  function add(el, c) {
+    if (c == null || c === false || c === '') return;
+    if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; }
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+
+  function has(s) { return typeof s === 'string' && s.trim().length > 0; }
+  function arr(a) { return Array.isArray(a) ? a : []; }
+
+  function safeUrl(u) {
+    try {
+      var x = new URL(String(u || '').trim());
+      return ['http:', 'https:', 'mailto:'].indexOf(x.protocol) >= 0 ? x.href : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function section(titleCn, titleEn, body) {
+    if (!body) return null;
+    var head = h('div', 'section-header',
+      h('span', 'sec-title-cn', titleCn),
+      titleEn ? h('span', 'sec-title-en', titleEn) : null
+    );
+    return h('section', null, head, body);
+  }
+
+  function list(items) {
+    return items.length ? h('ul', null, items.map(function (t) { return h('li', null, t); })) : null;
+  }
+
+  function tech(items) {
+    return items.length ? h('div', 'tech-line', h('b', null, '技術：'), items.join('、')) : null;
+  }
+
+  var d = JSON.parse(document.getElementById('profile-data').textContent);
+  var priv = {};
+  try { priv = JSON.parse(document.getElementById('private-data').textContent) || {}; } catch (e) {}
+  var b = d.basics || {};
+
+  // Contact list setup
+  var contact = [];
+  if (has(b.location)) contact.push(h('span', null, b.location));
+  if (has(priv.phone)) contact.push(h('span', null, priv.phone));
+  var email = has(priv.email) ? priv.email : b.email;
+  if (has(email)) {
+    var ea = h('a', null, email);
+    ea.href = 'mailto:' + email;
+    contact.push(ea);
+  }
+  arr(d.links).forEach(function (l) {
+    var href = safeUrl(l && l.url);
+    if (!href || href.indexOf('mailto:') === 0) return;
+    var display = href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    var a = h('a', null, display);
+    a.href = href;
+    contact.push(a);
+  });
+
+  var contactInterleaved = [];
+  contact.forEach(function (item, idx) {
+    if (idx > 0) contactInterleaved.push(h('span', 'sep', ' / '));
+    contactInterleaved.push(item);
+  });
+
+  // Photo slot setup
+  var photoUrl = document.body.getAttribute('data-photo');
+  var photoNode = null;
+  if (has(photoUrl)) {
+    photoNode = h('img', null);
+    photoNode.src = photoUrl;
+    photoNode.alt = '';
+  }
+  var photoBox = h('div', 'photo-box', photoNode || h('span', null, '大頭照'));
+
+  // Header Construction
+  var header = h('header', null,
+    photoBox,
+    h('div', 'header-info',
+      h('div', 'name-row', h('h1', null, b.name || '')),
+      has(b.title) ? h('div', 'job-title', b.title) : null,
+      contactInterleaved.length ? h('div', 'contact-line', contactInterleaved) : null
+    )
+  );
+
+  var summaryBox = has(b.summary) ? h('div', 'summary-box', h('p', 'summary-text', b.summary)) : null;
+
+  // Work Experience
+  var expItems = arr(d.experience).map(function (x) {
+    var titleText = [x.company, x.title].filter(has).join(' — ');
+    var periodText = [x.period, x.location].filter(has).join('・');
+    return h('div', 'item',
+      h('div', 'item-head',
+        h('div', 'item-title-group', h('span', 'item-title', titleText)),
+        has(periodText) ? h('span', 'period-badge', periodText) : null
+      ),
+      has(x.summary) ? h('p', 'desc', x.summary) : null,
+      list(arr(x.highlights)),
+      tech(arr(x.techStack))
+    );
+  });
+
+  // Projects
+  var projectItems = arr(d.projects).map(function (p) {
+    var techStr = arr(p.techStack).join(' / ');
+    return h('div', 'item',
+      h('div', 'item-head',
+        h('div', 'item-title-group',
+          h('span', 'item-title', p.name),
+          has(techStr) ? h('span', 'item-tech-inline', ' — ' + techStr) : null
+        ),
+        has(p.role) ? h('span', 'role-badge', p.role) : (has(p.period) ? h('span', 'period-badge', p.period) : null)
+      ),
+      has(p.background) ? h('p', 'desc', p.background) : null,
+      list(arr(p.achievements))
+    );
+  });
+
+  // Technical Skills Pills
+  var skillCategories = arr(d.skillCategories);
+  var skillRows = skillCategories.map(function (c) {
+    var pills = arr(c.skills).map(function (s) {
+      return h('span', 'skill-pill', s);
+    });
+    return h('div', 'skill-row',
+      h('div', 'skill-cat', c.category),
+      h('div', 'skill-list', pills)
+    );
+  });
+  var skillContainer = skillRows.length ? h('div', 'skills-container', skillRows) : null;
+
+  // Education
+  var eduItems = arr(d.education).map(function (e) {
+    var sub = [e.degree, e.major].filter(has).join(' ');
+    var titleText = [e.school, sub].filter(has).join(' — ');
+    return h('div', 'item',
+      h('div', 'item-head',
+        h('div', 'item-title-group', h('span', 'item-title', titleText)),
+        has(e.period) ? h('span', 'period-badge', e.period) : null
+      ),
+      has(e.notes) ? h('p', 'desc', e.notes) : null
+    );
+  });
+
+  // Languages
+  var langs = arr(b.languages);
+  var langContainer = langs.length ? h('div', 'skill-list', langs.map(function (l) {
+    return h('span', 'skill-pill', l);
+  })) : null;
+
+  // Footer
+  var footer = h('footer', 'resume-footer',
+    h('div', null, (b.name || '') + ' — 個人履歷表'),
+    h('div', null, '更新日期 {{GENERATED_AT}}')
+  );
+
+  document.getElementById('sheet').append(
+    header,
+    h('hr', 'header-divider'),
+    summaryBox,
+    section('工作經歷與專業訓練', 'Experience & Training', expItems.length ? expItems : null),
+    section('精選專案實績', 'Selected Projects', projectItems.length ? projectItems : null),
+    section('專業技術能力', 'Technical Skills', skillContainer),
+    section('學歷背景', 'Education', eduItems.length ? eduItems : null),
+    section('語言能力', 'Languages', langContainer),
+    footer
+  );
+
+  document.title = (b.name || '') + ' 履歷';
+
+  function fit() {
+    var s = document.getElementById('sheet');
+    var w = 210 * 96 / 25.4 + 32;
+    s.style.zoom = window.matchMedia('print').matches ? '' : String(Math.min(1, window.innerWidth / w));
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('beforeprint', function () { document.getElementById('sheet').style.zoom = ''; });
+})();
+</script>
+</body>
+</html>

@@ -10,6 +10,7 @@ namespace ResumeSiteBuilder.Services;
 /// 讀取現成的工作成果統計檔（沒有統計工具的電腦用，例如在家）：
 ///   - report.js --json 產生的 JSON
 ///   - report.js 產生的 Excel（工作成果_*.xlsx）：只讀「總覽」工作表的數字欄位，
+///     與「文件成果」工作表（專案文件的數字與效能實測），
 ///     不讀「經歷素材」「Commit明細」等含 commit 說明的工作表
 /// </summary>
 public static class WorkStatsFile
@@ -44,11 +45,12 @@ public static class WorkStatsFile
 
     private static WorkStats LoadXlsx(string path)
     {
-        List<Dictionary<string, string>> rows;
+        List<Dictionary<string, string>> rows, docRows;
         try
         {
             using var zip = ZipFile.OpenRead(path);
             rows = ReadSheet(zip, "總覽");
+            docRows = HasSheet(zip, "文件成果") ? ReadSheet(zip, "文件成果") : new();
         }
         catch (InvalidDataException) { throw new IOException($"無法開啟 Excel 檔（{Path.GetFileName(path)}），請確認不是損毀或加密的檔案。"); }
 
@@ -78,6 +80,21 @@ public static class WorkStatsFile
             stats.Totals.Files += Int(Get(r, "異動檔案總數"));
             stats.Totals.Pages += Int(Get(r, "頁面合計"));
         }
+        foreach (var r in docRows)
+        {
+            var dir = Get(r, "資料夾");
+            if (dir == "") continue;
+            var f = new DocFacts
+            {
+                FeaturesTotal = Int(Get(r, "翻寫功能")), FeaturesBuilt = Int(Get(r, "翻寫已寫好")),
+                PlanTotal = Int(Get(r, "功能清單")), PlanDone = Int(Get(r, "功能清單完成")), PlanDoing = Int(Get(r, "功能清單進行中")),
+                Decisions = Int(Get(r, "已採用 ADR")), Tables = Int(Get(r, "資料表")), Issues = Int(Get(r, "盤點問題")),
+                Evidence = Get(r, "效能實測（改善前 → 改善後）").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+            };
+            foreach (var s in new[] { "高", "中", "低", "資訊" })
+                if (Int(Get(r, "弱點-" + s)) is > 0 and var n) f.Security[s] = n;
+            stats.Docs[dir] = f;
+        }
         stats.Totals.Projects = stats.Projects.Count;
         stats.Totals.Commits = stats.Projects.Sum(p => p.Commits);
         stats.Totals.NewPages = stats.Projects.Sum(p => p.NewPages);
@@ -95,6 +112,9 @@ public static class WorkStatsFile
             return DateTime.FromOADate(d).ToString("yyyy-MM-dd");
         return s;
     }
+
+    private static bool HasSheet(ZipArchive zip, string name)
+        => zip.GetEntry("xl/workbook.xml") is { } e && XDocument.Load(e.Open()).Descendants(S + "sheet").Any(x => (string?)x.Attribute("name") == name);
 
     /// <summary>讀出指定工作表：第一列是標題，之後每列轉成「標題 → 值」</summary>
     private static List<Dictionary<string, string>> ReadSheet(ZipArchive zip, string sheetName)

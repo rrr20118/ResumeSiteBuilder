@@ -22,6 +22,7 @@
 1. `dotnet run -- --scan-work`：
    - 在本機執行 `工作成果統計/report.js --json`（先找 `../工作成果統計`，找不到會往更上層資料夾找）
    - 合併、排名專案
+   - 讀各專案 `docs/` 的 `Migration-Plan.md`（翻寫功能數）、`Issues.md`（盤點問題數）、`Security-Scan.md`（弱點數），新開發專案的 `Feature-Plan.md`（功能清單項目數）、`Decisions.md`（ACCEPTED 的 ADR 數）、`docs/sql/*.sql`（CREATE TABLE 數）；只有數量會送給 AI。文件裡「改善前 → 改善後」的效能實測句子只留在本機，在後台專案建議下按「＋ 加入」才會放進成果，提醒使用者改寫掉單位、人名、主機名稱。統計工具的 `docs.js` 用同樣規則把這些數字寫進報表的「文件成果」工作表與 JSON，所以在家用 `--stats` 匯入也有；改規則時 `Services/WorkDocs.cs` 與 `docs.js` 要一起改
    - Gemini 產生建議，存到 `data/work-suggestions.json`
    - 統計跟上次掃描一樣時，沿用上次的建議，不呼叫 AI。這時要告訴使用者「這段期間沒有新進度」。使用者堅持要重寫才加 `--force`
    - 後台會跟目前的履歷比對：已在履歷上、數字沒變的項目預設不勾選；全部都沒變時顯示「履歷已是最新」
@@ -44,7 +45,7 @@
 
 ## 隱私規則（不可違反）
 
-- 掃描工作成果時，只送匿名專案名稱（`publicName`）、性質、期間、技術清單、統計數字給 AI。不可送出程式碼、commit 說明、資料庫內容、客戶名稱。
+- 掃描工作成果時，只送匿名專案名稱（`publicName`）、性質、期間、技術清單、統計數字（含專案文件的功能數、問題數、弱點數）給 AI。不可送出程式碼、commit 說明、資料庫內容、客戶名稱、專案文件的內容。
 - `input/`、`data/` 含個資，不可 commit、不可發布。`input/style/index.html` 含真實個資。
 - 發布到 GitHub Pages 只能放 `output/` 的內容。
 
