@@ -328,11 +328,12 @@ public sealed class WorkScanner(AppSettings settings, string root)
         4. 履歷要寫「做了什麼、規模多大」，不是統計報表：achievements 用頁面數、系統套數這類讀者看得懂的數字，
            每項最多 1–2 個數字；不要寫 commit 數、後端檔案數、共用檢視數、行數。
         4-1. 統計裡的「文件：」是專案文件整理出來的數字，比頁面數更能說明做了什麼，有的話優先用：
-           翻寫的功能數、盤點舊系統問題數、弱點檢測發現數、架構決策數、資料表數、功能清單項目數。用語要精確：
+           翻寫的功能數、盤點舊系統問題數、弱點檢測發現數、架構決策數、資料表數、功能清單項目數、新舊程式比對驗證次數。用語要精確：
            「已寫好（含待驗收）」不可寫成已上線或已驗收；弱點是「檢測發現」，不可寫成已全部修正；
            問題是「盤點、分析」，不可寫成已全部解決。不要寫「文件記錄」「進度表」這種字，直接寫做了什麼，
            例如「將 87 項功能由 Classic ASP 翻寫為 .NET」「盤點並記錄舊系統問題 434 項」「完成弱點檢測，找出 107 項風險（高風險 23 項）」
-           「制定 49 項架構決策（ADR）」「設計 37 張資料表」「規劃 50 項功能」。
+           「制定 49 項架構決策（ADR）」「設計 37 張資料表」「規劃 50 項功能」
+           「以舊程式逐筆比對驗證翻寫結果 52 次，皆 0 差異」（比對驗證是確保翻寫後行為與舊系統一致，不是效能）。
            功能清單只有規劃的總項目數，不可自行推測完成了幾項。
            性質含「共同」的專案，文件數字是整個團隊的：要寫「參與」「共同」，不可寫成一個人完成。
         5. 統計只有數量，沒有功能細節；不要捏造具體功能。可以沿用「目前的履歷重點」裡已寫過的功能描述。
@@ -449,7 +450,7 @@ public sealed class WorkScanner(AppSettings settings, string root)
     public static List<string> OverClaims(string readme, IEnumerable<string?> texts)
         => readme.Contains(NotDoneMarker) ? texts.Where(t => DoneWords.IsMatch(t ?? "")).Select(t => t!).ToList() : new();
 
-    private static readonly Regex FixWords = new("修正|修補|修復|解決|處理|排除|改善|消除", RegexOptions.Compiled);
+    private static readonly Regex FixWords = new("修正|修補|修復|解決|處理|處置|排除|改善|消除", RegexOptions.Compiled);
 
     /// <summary>把文件裡「發現的弱點數、盤點的問題數」寫成已修正、已解決的句子</summary>
     public static List<string> DocOverClaims(DocFacts docs, IEnumerable<string?> texts)

@@ -6,7 +6,7 @@ namespace ResumeSiteBuilder.Services;
 /// <summary>
 /// 從專案文件（docs/*.md、docs/sql/*.sql）在本機整理出來的成果。
 /// 數字（功能數、問題數、弱點數）只有數量、不含內容，會跟統計一起送給 AI；
-/// 效能實測句子（Evidence）含單位、主機等資訊，只留在本機給本人參考，不送給 AI。
+/// 效能實測、查詢優化、新舊比對驗證的原句（Evidence）含單位、主機等資訊，只留在本機給本人參考，不送給 AI。
 /// </summary>
 public sealed class DocFacts
 {
@@ -26,7 +26,9 @@ public sealed class DocFacts
     public int Decisions { get; set; }
     /// <summary>docs/sql 的 CREATE TABLE（不重複）</summary>
     public int Tables { get; set; }
-    /// <summary>效能實測（改善前 → 改善後）的原句，只在本機顯示</summary>
+    /// <summary>新舊程式比對驗證的次數（同一句有「比對／驗證 N 組…0 差異／完全一致」）</summary>
+    public int Verifications { get; set; }
+    /// <summary>效能實測、查詢優化（改善前 → 改善後）與比對驗證的原句，只在本機顯示</summary>
     public List<string> Evidence { get; set; } = new();
 
     public int SecurityTotal => Security.Values.Sum();
@@ -39,11 +41,11 @@ public sealed class DocFacts
         {
             m.FeaturesTotal += p.FeaturesTotal; m.FeaturesBuilt += p.FeaturesBuilt;
             m.PlanTotal += p.PlanTotal; m.PlanDone += p.PlanDone; m.PlanDoing += p.PlanDoing;
-            m.Decisions += p.Decisions; m.Tables += p.Tables; m.Issues += p.Issues;
+            m.Decisions += p.Decisions; m.Tables += p.Tables; m.Issues += p.Issues; m.Verifications += p.Verifications;
             foreach (var (k, v) in p.Security ?? new()) m.Security[k] = m.Security.GetValueOrDefault(k) + v;
             m.Evidence.AddRange(p.Evidence ?? new());
         }
-        m.Evidence = m.Evidence.Distinct().Take(12).ToList();
+        m.Evidence = m.Evidence.Distinct().Take(WorkDocs.MaxEvidence).ToList();
         m.Security = m.Security.OrderBy(s => Array.IndexOf(["高", "中", "低", "資訊"], s.Key) is var i && i < 0 ? 99 : i).ToDictionary(s => s.Key, s => s.Value);
         return m;
     }
@@ -60,6 +62,7 @@ public sealed class DocFacts
             if (Decisions > 0) parts.Add($"已採用的架構決策（ADR）{Decisions} 項");
             if (Tables > 0) parts.Add($"資料庫腳本建立資料表 {Tables} 張");
             if (Issues > 0) parts.Add($"盤點舊系統問題 {Issues} 項");
+            if (Verifications > 0) parts.Add($"新舊程式比對驗證 {Verifications} 次，結果皆 0 差異或完全一致");
             if (SecurityTotal > 0)
                 parts.Add($"弱點檢測發現 {SecurityTotal} 項（{string.Join("、", Security.Select(s => $"{s.Key} {s.Value}"))}）");
             return parts.Count == 0 ? "" : "文件：" + string.Join("；", parts);
@@ -69,7 +72,7 @@ public sealed class DocFacts
 
 public static class WorkDocs
 {
-    private const int MaxEvidence = 12;
+    public const int MaxEvidence = 20;
     private static readonly string[] SeverityOrder = ["高", "中", "低", "資訊"];
 
     /// <summary>資料夾本身與 docs/ 底下的 .md、docs/sql 的 .sql（略過 .bak_ 備份）</summary>
@@ -91,6 +94,7 @@ public static class WorkDocs
     {
         var facts = new DocFacts();
         var evidence = new List<string>();
+        var verified = new List<string>();
         var tables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in files)
         {
@@ -108,8 +112,12 @@ public static class WorkDocs
             else if (name.Equals("Issues", StringComparison.OrdinalIgnoreCase)) facts.Issues += CountIds(lines);
             else if (name.Equals("Security-Scan", StringComparison.OrdinalIgnoreCase)) ReadSecurity(lines, facts);
             evidence.AddRange(FindEvidence(lines));
+            verified.AddRange(FindVerifications(lines));
         }
-        facts.Evidence = evidence.Distinct().Take(MaxEvidence).ToList();
+        verified = verified.Distinct().ToList();
+        facts.Verifications = verified.Count;
+        // 改善前後的數字排前面，比對驗證接在後面
+        facts.Evidence = evidence.Distinct().Concat(verified).Take(MaxEvidence).ToList();
         facts.Tables = tables.Count;
         facts.Security = facts.Security.OrderBy(s => Array.IndexOf(SeverityOrder, s.Key) is var i && i < 0 ? 99 : i)
             .ToDictionary(s => s.Key, s => s.Value);
@@ -198,26 +206,49 @@ public static class WorkDocs
         }
     }
 
-    // ── 效能實測：同一句裡有「改善前時間 → 改善後時間」或「舊…時間…新…時間」──
+    // ── 效能實測：同一句裡有「改善前時間 → 改善後時間」「舊…時間…新…時間」或「新…時間…舊／逐筆…時間」──
     private const string Time = @"\d[\d,]*(?:\.\d+)?(?:\s*[～~\-]\s*\d[\d,]*(?:\.\d+)?)?\s*(?:秒|分鐘|毫秒|ms|小時)";
     private static readonly Regex Improve = new(
-        Time + @".{0,40}?(?:→|->|⇒|降到|降為|縮短為|縮短到|變成).{0,20}?" + Time + "|舊.{0,60}?" + Time + ".{0,40}?新.{0,20}?" + Time,
+        Time + @".{0,40}?(?:→|->|⇒|降到|降為|縮短為|縮短到|變成).{0,20}?" + Time + "|舊.{0,60}?" + Time + ".{0,40}?新.{0,20}?" + Time
+        + "|新.{0,30}?" + Time + ".{0,40}?(?:舊|逐|原本|原來).{0,30}?" + Time,
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
     // 設定值的變更（逾時 60 分鐘 → 8 小時）不是效能改善
     private static readonly Regex Setting = new(@"timeout|lifetime|逾時|逾期|閒置|有效期", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    public static IEnumerable<string> FindEvidence(IEnumerable<string> lines)
+    // 查詢優化：「5 次 → 1 次」這種次數變少，而且是查詢、掃描這類動作（業務規則的「1 → 2」不算）
+    private static readonly Regex QueryCount = new(@"\d[\d,]*\s*次.{0,12}?(?:→|->|⇒|降到|降為|減為|減少到|改為|變成)\s*\d[\d,]*", RegexOptions.Compiled);
+    private static readonly Regex QueryWord = new(@"查詢|掃描|往返|讀取|呼叫|連線|query|SQL", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    // 比對驗證：「比對／驗證 … N 組／列／次 … 0 差異／完全一致」
+    private static readonly Regex Verify = new(
+        @"(?:比對|驗證|核對).{0,40}?\d[\d,]*\s*(?:組|列|行|次|筆|個|頁|位|情境|種).{0,40}?(?:0\s*(?:筆)?(?:差異|不同|錯誤|失敗)|完全一致|全部一致|皆一致|完全相符|皆相符)",
+        RegexOptions.Compiled);
+
+    /// <summary>文件拆成一句一句（表格欄、句號、分號、★ 都算分隔），去掉 Markdown 符號</summary>
+    private static IEnumerable<string> Segments(IEnumerable<string> lines)
     {
         foreach (var raw in lines)
-        {
-            var line = raw.Replace("**", "").Replace("`", "");
-            foreach (var part in line.Split('|', '。', '；', '★'))
+            foreach (var part in raw.Replace("**", "").Replace("`", "").Split('|', '。', '；', '★'))
             {
                 var seg = part.Trim().TrimStart('-', '*', '>', '#', ' ').Trim();
-                if (seg.StartsWith('[') || !Improve.IsMatch(seg)) continue;
-                if (Setting.IsMatch(seg) && !Regex.IsMatch(seg, "效能|載入|查詢|跑一次")) continue;
-                yield return seg.Length > 120 ? seg[..120] + "…" : seg;
+                if (seg.Length >= 8 && !seg.StartsWith('[')) yield return seg;   // [ ] 是還沒做的待辦
             }
+    }
+
+    private static string Short(string seg) => seg.Length > 120 ? seg[..120] + "…" : seg;
+
+    /// <summary>效能實測與查詢優化：改善前 → 改善後</summary>
+    public static IEnumerable<string> FindEvidence(IEnumerable<string> lines)
+    {
+        foreach (var seg in Segments(lines))
+        {
+            var time = Improve.IsMatch(seg) && !(Setting.IsMatch(seg) && !Regex.IsMatch(seg, "效能|載入|查詢|跑一次"));
+            var query = QueryCount.IsMatch(seg) && QueryWord.IsMatch(seg);
+            if (time || query) yield return Short(seg);
         }
     }
+
+    /// <summary>新舊程式比對驗證</summary>
+    public static IEnumerable<string> FindVerifications(IEnumerable<string> lines)
+        => Segments(lines).Where(s => Verify.IsMatch(s) && !Improve.IsMatch(s)).Select(Short);
 }

@@ -120,6 +120,7 @@ public class DocOverClaimTests
         var docs = new DocFacts { Issues = 40, Security = new() { ["高"] = 3, ["低"] = 9 } };
         Assert.Single(WorkScanner.DocOverClaims(docs, ["完成 12 項弱點之分析與修正"]));
         Assert.Single(WorkScanner.DocOverClaims(docs, ["解決舊系統問題 40 項"]));
+        Assert.Single(WorkScanner.DocOverClaims(docs, ["弱點檢測發現 12 項風險，進行追蹤與處置"]));
         Assert.Single(WorkScanner.DocOverClaims(docs, ["文件記錄已寫好 5 項功能"]));
         Assert.Empty(WorkScanner.DocOverClaims(docs, ["完成弱點檢測，找出 12 項風險（高風險 3 項）", "盤點舊系統問題 40 項", "修正 3 個頁面"]));
     }
@@ -194,6 +195,46 @@ public class ImportedDocsTests
             Assert.Equal(["高", "低"], f.Security.Keys);
             Assert.Equal(3, f.Security["高"]);
             Assert.Equal(2, f.Evidence.Count);                                                          // 重複的只留一筆
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
+
+public class WorkDocsVerifyTests
+{
+    [Fact]
+    public void 查詢次數變少_新舊時間反過來寫_都算實測_業務規則的箭頭不算()
+    {
+        var found = WorkDocs.FindEvidence(
+        [
+            "- 範例表 5 次整表掃描→1 次，範例檔 13→3 次",
+            "- 改為批次（看全部 1,000 人：新版 2 次查詢約 1.5 秒，逐人查詢約 20 秒）",
+            "| 範例刪除 | 到課確認 1 → 2、請假 → 刪除 |",
+            "- 狀態 3 次 → 4 次提醒",
+        ]).ToList();
+        Assert.Equal(2, found.Count);
+        Assert.StartsWith("範例表 5 次整表掃描", found[0]);
+        Assert.StartsWith("改為批次", found[1]);
+    }
+
+    [Fact]
+    public void 比對驗證算次數_原句接在實測後面()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "wdv-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var docs = Directory.CreateDirectory(Path.Combine(dir, "sys", "docs")).FullName;
+            File.WriteAllText(Path.Combine(docs, "Migration-Plan.md"), """
+                - 範例：與舊程式比對 133 組 8,182 列 0 差異
+                - 範例：比對新舊演算法 192 次（98 次有提醒）結果完全一致
+                - 範例：與舊程式比對 133 組 8,182 列 0 差異
+                - 範例：比對結果有 3 組不同
+                - 範例：首頁 900 ms → 90 ms
+                """);
+            var f = WorkScanner.ReadDocs(dir, ["sys"], "sys");
+            Assert.Equal(2, f.Verifications);   // 重複的只算一次，有差異的不算
+            Assert.Equal(["範例：首頁 900 ms → 90 ms", "範例：與舊程式比對 133 組 8,182 列 0 差異", "範例：比對新舊演算法 192 次（98 次有提醒）結果完全一致"], f.Evidence);
+            Assert.Contains("新舊程式比對驗證 2 次", f.Summary);
         }
         finally { Directory.Delete(dir, true); }
     }

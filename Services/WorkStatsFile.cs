@@ -89,7 +89,9 @@ public static class WorkStatsFile
                 FeaturesTotal = Int(Get(r, "翻寫功能")), FeaturesBuilt = Int(Get(r, "翻寫已寫好")),
                 PlanTotal = Int(Get(r, "功能清單")), PlanDone = Int(Get(r, "功能清單完成")), PlanDoing = Int(Get(r, "功能清單進行中")),
                 Decisions = Int(Get(r, "已採用 ADR")), Tables = Int(Get(r, "資料表")), Issues = Int(Get(r, "盤點問題")),
-                Evidence = Get(r, "效能實測（改善前 → 改善後）").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+                Verifications = Int(Get(r, "比對驗證")),
+                // 舊版報表的欄名是「效能實測（改善前 → 改善後）」
+                Evidence = (Get(r, "實測與驗證（改善前 → 改善後、新舊比對）") is { Length: > 0 } ev ? ev : Get(r, "效能實測（改善前 → 改善後）")).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
             };
             foreach (var s in new[] { "高", "中", "低", "資訊" })
                 if (Int(Get(r, "弱點-" + s)) is > 0 and var n) f.Security[s] = n;

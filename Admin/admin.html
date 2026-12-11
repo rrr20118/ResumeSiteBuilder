@@ -411,7 +411,7 @@
     const check = (on, fn) => h('input', { type: 'checkbox', class: 'mt-1 h-5 w-5 shrink-0 accent-indigo-600', checked: on || null, onchange: e => fn(e.target.checked) });
     const intro = card(null,
       h('p', { class: 'mb-3 text-sm text-slate-600' }, '讀取「工作成果統計」的結果，由 AI 挑出最值得放的 3–5 個專案，並更新經歷的數字與技能。'),
-      h('p', { class: 'mb-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800' }, '🔒 統計在電腦本機執行。也會讀專案 docs 資料夾的翻寫進度、問題清單、弱點掃描，只把「幾項」這種數字給 AI；程式碼、commit 說明、資料庫和文件內容都不會送出。'),
+      h('p', { class: 'mb-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800' }, '🔒 統計在電腦本機執行。也會讀專案 docs 資料夾的翻寫進度、問題清單、弱點掃描、比對驗證，只把「幾項、幾次」這種數字給 AI；程式碼、commit 說明、資料庫和文件內容都不會送出。'),
       h('button', { class: 'w-full rounded-xl bg-indigo-600 py-2.5 font-semibold text-white disabled:opacity-50', disabled: scanning || null, onclick: () => runScan(false) },
         scanning ? '掃描中…（約 1 分鐘）' : suggestions ? '🔄 重新掃描' : '🔍 掃描工作成果'));
     if (!suggestions) { fill(ed, intro); return; }
@@ -429,9 +429,9 @@
     const badge = c => c.state === 'same' ? h('p', { class: 'mt-1 text-xs font-semibold text-emerald-700' }, '✓ 已在履歷上，沒有變化（預設不勾選）')
       : c.state === 'updated' ? h('p', { class: 'mt-1 text-xs text-amber-700' }, '履歷已有這個專案，有更新：' + c.changes.join('、') + '（套用時會取代「' + c.cur.name + '」）')
       : h('p', { class: 'mt-1 text-xs text-indigo-700' }, '🆕 履歷上還沒有');
-    // 專案文件裡的效能實測：只在本機，按「＋」才加進這個建議的成果（原句可能有單位、主機名稱，加入後請改寫）
+    // 專案文件裡的效能實測、查詢優化、新舊比對驗證：只在本機，按「＋」才加進這個建議的成果（原句可能有單位、主機名稱，加入後請改寫）
     const evidence = (p, ul, pick) => (p.evidence || []).length ? h('details', { class: 'mt-2 rounded-lg bg-amber-50 p-2 text-sm' },
-      h('summary', { class: 'cursor-pointer text-xs font-semibold text-amber-800' }, '📄 文件裡的效能實測 ' + p.evidence.length + ' 筆（只在本機，沒有送給 AI）'),
+      h('summary', { class: 'cursor-pointer text-xs font-semibold text-amber-800' }, '📄 文件裡的實測與驗證 ' + p.evidence.length + ' 筆（只在本機，沒有送給 AI）'),
       h('p', { class: 'mt-1 text-xs text-amber-700' }, '按「＋ 加入」放進上面的成果。原句可能有單位、人名或主機名稱，套用後請到「專案」分頁改寫成一句履歷。'),
       h('ul', { class: 'mt-2 space-y-2' }, p.evidence.map(t => h('li', { class: 'flex items-start gap-2' },
         h('span', { class: 'min-w-0 flex-1 text-xs text-slate-700' }, t),
